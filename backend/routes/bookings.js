@@ -414,13 +414,26 @@ function buildBookingQuery(whereClause) {
             p.payment_status,
             p.amount AS payment_amount,
             p.paid_at,
-            p."proof image" AS proof_image
+            p."proof image" AS proof_image,
+            COALESCE(addon_data.items, '[]'::json) AS addons
         FROM public.bookings b
         LEFT JOIN public.users u ON u.id = b.user_id
         LEFT JOIN public.services s ON s.id = b.service_id
         LEFT JOIN public.service_packages sp ON sp.id = b.package_id
         LEFT JOIN public.workers w ON w.id = b.worker_id
         LEFT JOIN public.payments p ON p.booking_id = b.id
+        LEFT JOIN LATERAL (
+            SELECT json_agg(
+                json_build_object(
+                    'name', a.name,
+                    'price', a.price,
+                    'quantity', ba.quantity
+                ) ORDER BY a.name
+            ) AS items
+            FROM public.booking_addons ba
+            JOIN public.addons a ON a.id = ba.addon_id
+            WHERE ba.booking_id = b.id
+        ) addon_data ON TRUE
         ${whereClause}
         ORDER BY b.id DESC
     `;

@@ -4,6 +4,7 @@
     const BOOKINGS_KEY = "griyaResikBookings";
     const CS_PHONE = "62881026380060";
     const TIME_ZONE = "Asia/Jakarta";
+    const REFRESH_INTERVAL = 30_000;
 
     const $ = id => document.getElementById(id);
     const form = $("searchForm");
@@ -36,18 +37,44 @@
         "Selesai & Review"
     ];
 
+    const statusLabels = {
+        pending: "Menunggu Konfirmasi Admin",
+        assigned: "Petugas Ditugaskan",
+        processing: "Sedang Dikerjakan",
+        completed: "Selesai",
+        cancelled: "Dibatalkan"
+    };
+
     const packageNames = {
         Basic: "Basic Cleaning",
         Standard: "Standard Cleaning",
         Deep: "Deep Cleaning"
     };
 
+    let currentId = normalizeId(
+        new URLSearchParams(window.location.search).get("id")
+    );
+    let activeBooking = null;
+
     function text(value) {
         return String(value ?? "").trim();
     }
 
     function normalizeId(value) {
+        if (window.GriyaResikCode && typeof window.GriyaResikCode.parse === "function") {
+            return window.GriyaResikCode.parse(value);
+        }
+
         return text(value).replace(/^#\s*/, "").toUpperCase();
+    }
+
+    function formatId(value) {
+        if (window.GriyaResikCode && typeof window.GriyaResikCode.format === "function") {
+            return window.GriyaResikCode.format(value);
+        }
+
+        const id = normalizeId(value);
+        return id ? `#${id}` : "";
     }
 
     function put(id, value) {
@@ -78,43 +105,67 @@
         return date ? `${timeFormat.format(date)} WIB` : "—";
     }
 
-    function mapApiBooking(item) {
-        const status = text(item.status).toLowerCase();
-        const statusLabels = {
-            pending: "Pesanan Dibuat",
-            assigned: "Menunggu Konfirmasi Worker",
-            processing: "Dikonfirmasi",
-            completed: "Selesai",
-            cancelled: "Dibatalkan"
-        };
+    function normalizePhone(value) {
+        const digits = text(value).replace(/\D/g, "");
+        if (!digits) return "";
+        if (digits.startsWith("0")) return "62" + digits.slice(1);
+        if (digits.startsWith("62")) return digits;
+        if (digits.startsWith("8")) return "62" + digits;
+        return digits;
+    }
 
+    function mapApiBooking(item) {
+        const rawStatus = text(item.status).toLowerCase();
         const date = text(item.booking_date);
         const rawTime = text(item.booking_time);
-        const time = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
+        const timeMatch = rawTime.match(/^(\d{2}:\d{2})/);
+        const time = timeMatch ? timeMatch[1] : rawTime;
+
+        const addonItems = (Array.isArray(item.addons) ? item.addons : [])
+            .map(addon => ({
+                name: text(addon && addon.name),
+                price: Number(addon && addon.price) || 0,
+                quantity: Number(addon && addon.quantity) || 1
+            }))
+            .filter(addon => addon.name);
+
+        const total = Number(item.total_price || 0);
+        const addonTotal = addonItems.reduce(
+            (sum, addon) => sum + addon.price * addon.quantity,
+            0
+        );
 
         return {
             id: item.id,
+            rawStatus,
+            status: statusLabels[rawStatus] || text(item.status) || "Menunggu konfirmasi",
+            serviceName: item.service_name,
             package: item.package_name || "Layanan",
             room: text(item.place_type) || "Layanan",
+            roomCount: Number(item.room_count) || 1,
             date,
             time,
             sessionLabel: time,
             address: item.address,
             district: "",
             region: "",
-            status: statusLabels[status] || text(item.status),
+            workerName: item.worker_name,
+            workerPhone: normalizePhone(item.worker_phone),
             customerName: item.customer_name,
             phone: item.customer_phone,
             notes: item.notes,
-            price: Number(item.total_price || 0),
+            price: total,
+            basePrice: total - addonTotal,
+            addonTotal,
+            addonItems,
             payment: item.payment_method,
             paymentStatus:
                 text(item.payment_status).toLowerCase() === "paid"
                     ? "Lunas"
                     : "Belum dibayar",
             paidAt: item.paid_at,
-            createdAt: date && time ? `${date}T${time}+07:00` : null,
-            addonItems: []
+            createdAt: item.created_at || null,
+            updatedAt: item.updated_at || null
         };
     }
 
@@ -142,46 +193,56 @@
     }
 
     function activeStage(status) {
-        const label = text(status).toLowerCase();
-
-        if (/^(selesai|rampung|completed)\b/.test(label)) return 4;
-        if (/^(pengerjaan|sedang dikerjakan|in progress)\b/.test(label)) return 3;
-        if (/^(menuju lokasi|dalam perjalanan|on the way)\b/.test(label)) return 2;
-        if (/^(dikonfirmasi|confirmed)\b/.test(label)) return 1;
+        if (status === "cancelled") return -1;
+        if (status === "pending" || !status) return 0;
+        if (status === "assigned") return 1;
+        if (status === "processing") return 3;
+        if (status === "completed") return 4;
 
         return 0;
     }
 
     function renderProgress(booking) {
-        const active = activeStage(booking.status);
+        const rawStatus = booking.rawStatus;
+        const active = activeStage(rawStatus);
+        const cancelled = rawStatus === "cancelled";
+        const completed = rawStatus === "completed";
 
         const timestamps = [
             booking.createdAt,
-            booking.confirmedAt,
-            booking.travelAt,
-            booking.startedAt,
-            booking.completedAt
+            null,
+            null,
+            null,
+            null
         ];
 
         const items = stages.map((label, index) => {
-            const item = make(
-                "li",
-                index < active ? "done" : index === active ? "current" : ""
+            const isDone = !cancelled && (
+                index < active || (completed && index === stages.length - 1)
             );
+            const isCurrent = !cancelled && !isDone && index === active;
+            const item = make("li", isDone ? "done" : isCurrent ? "current" : "");
 
-            if (index === active) item.setAttribute("aria-current", "step");
+            if (isCurrent) item.setAttribute("aria-current", "step");
+            if (cancelled) item.style.opacity = ".55";
 
-            const dot = make("span", "step-dot", String(index + 1));
+            const dot = make(
+                "span",
+                "step-dot",
+                cancelled ? "×" : String(index + 1)
+            );
             dot.setAttribute("aria-hidden", "true");
 
-            const time = datesForStage(index);
+            const time = cancelled
+                ? "Tidak dilanjutkan"
+                : dateValue(timestamps[index])
+                    ? clock(timestamps[index])
+                    : index <= active
+                        ? "Waktu belum tercatat"
+                        : "Menunggu tahap";
+
             item.append(dot, make("strong", "", label), make("small", "", time));
             return item;
-
-            function datesForStage(stage) {
-                if (dateValue(timestamps[stage])) return clock(timestamps[stage]);
-                return stage <= active ? "Waktu belum tercatat" : "Menunggu tahap";
-            }
         });
 
         $("progress").replaceChildren(...items);
@@ -214,6 +275,146 @@
         return row;
     }
 
+    function renderTimeline(booking, id) {
+        const timeline = $("timeline");
+        timeline.replaceChildren();
+
+        const customer = text(booking.customerName);
+        const schedule = booking.date
+            ? ` untuk jadwal pengerjaan ${dateFormat.format(dateValue(booking.date))}`
+            : "";
+        const slot = booking.sessionLabel
+            ? `, pukul ${booking.sessionLabel}`
+            : "";
+
+        addActivity(
+            "Pesanan Berhasil Dibuat",
+            `Pelanggan${customer ? ` ${customer}` : ""} telah menyelesaikan pemesanan online${schedule}${slot}.`,
+            booking.createdAt
+        );
+
+        if (booking.paymentStatus === "Lunas") {
+            const payment = text(booking.payment).toUpperCase();
+            addActivity(
+                "Pembayaran Terverifikasi Lunas",
+                `Transaksi ${payment || "pembayaran"} senilai ${currency.format(booking.price)} telah terverifikasi.`,
+                booking.paidAt
+            );
+        }
+
+        if (["assigned", "processing", "completed"].includes(booking.rawStatus)) {
+            addActivity(
+                "Petugas Ditugaskan",
+                booking.workerName
+                    ? `Petugas ${booking.workerName} menerima tugas pemesanan #${id}.`
+                    : `Pemesanan #${id} telah menerima petugas.`,
+                null
+            );
+        }
+
+        if (booking.rawStatus === "processing") {
+            addActivity(
+                "Pengerjaan Dimulai",
+                "Petugas telah mengonfirmasi tugas dan mulai mengerjakan layanan.",
+                null
+            );
+        }
+
+        if (booking.rawStatus === "completed") {
+            addActivity(
+                "Pesanan Selesai",
+                "Administrasi menandai pesanan ini selesai.",
+                null
+            );
+        }
+
+        if (booking.rawStatus === "cancelled") {
+            addActivity(
+                "Pesanan Dibatalkan",
+                "Pemesanan ini dibatalkan dan tidak dilanjutkan.",
+                null
+            );
+        }
+
+        $("historyDemoNote").hidden = true;
+        put("historySyncText", "Sinkronisasi Aktif");
+    }
+
+    function renderWorker(booking, id) {
+        const workerName = text(booking.workerName);
+        const phone = booking.workerPhone;
+
+        put("workerName", workerName || "Belum ditugaskan");
+        put(
+            "workerMeta",
+            phone
+                ? `Kontak petugas: ${phone}`
+                : "Petugas belum ditugaskan"
+        );
+
+        const waButton = $("workerWhatsapp");
+        const phoneButton = $("workerPhone");
+
+        waButton.disabled = !phone;
+        waButton.title = phone
+            ? `Chat petugas ${workerName || ""}`.trim()
+            : "Petugas belum ditugaskan";
+
+        waButton.onclick = phone
+            ? () => {
+                const message =
+                    `Halo ${workerName || "Petugas"}, saya ingin bertanya ` +
+                    `tentang pesanan ${formatId(id)}.`;
+                window.open(
+                    `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
+                    "_blank",
+                    "noopener"
+                );
+            }
+            : null;
+
+        phoneButton.disabled = !phone;
+        phoneButton.title = phone
+            ? `Telepon petugas ${workerName || ""}`.trim()
+            : "Nomor telepon petugas belum tersedia";
+
+        phoneButton.onclick = phone
+            ? () => { window.location.href = `tel:${phone}`; }
+            : null;
+    }
+
+    function renderReceiptAction(booking) {
+        const button = $("receiptBtn");
+        if (!button) return;
+
+        button.disabled = !window.GriyaResikReceipt;
+        button.onclick = () => {
+            if (!window.GriyaResikReceipt) {
+                alert("Modul bukti reservasi belum tersedia.");
+                return;
+            }
+
+            window.GriyaResikReceipt.preview({
+                id: booking.id,
+                status: booking.status,
+                customerName: booking.customerName,
+                phone: booking.phone,
+                room: booking.room,
+                packageName: booking.package,
+                date: booking.date,
+                sessionLabel: booking.sessionLabel,
+                address: [booking.address, booking.district, booking.region]
+                    .filter(Boolean)
+                    .join(", "),
+                payment: booking.payment,
+                paymentStatus: booking.paymentStatus,
+                total: booking.price,
+                addonItems: booking.addonItems,
+                notes: booking.notes
+            });
+        };
+    }
+
     function renderBooking(booking) {
         const id = normalizeId(booking.id);
         const packageName = packageNames[booking.package] || text(booking.package);
@@ -231,8 +432,8 @@
             return parts;
         }, []).join(", ");
 
-        put("orderCode", `#${id}`);
-        put("orderStatus", booking.status || "Menunggu konfirmasi");
+        put("orderCode", formatId(id));
+        put("orderStatus", booking.status);
         put("packageBadge", packageName);
         put("arrival", [
             date ? dateFormat.format(date) : "",
@@ -240,7 +441,7 @@
         ].filter(Boolean).join(" – "));
 
         put("overviewPackage", packageName);
-        put("overviewRoom", room ? `1× ${room}` : "");
+        put("overviewRoom", room ? `${booking.roomCount}× ${room}` : "");
         put("overviewDistrict", booking.district || booking.region);
         put("overviewAddress", booking.address);
         put("lastUpdated", clock(booking.updatedAt || booking.createdAt));
@@ -248,7 +449,7 @@
         put("customerName", booking.customerName);
         put("customerPhone", booking.phone);
         put("customerAddress", address);
-        put("customerLandmark", booking.landmark || "Belum ada catatan patokan");
+        put("customerLandmark", "Belum ada catatan patokan");
 
         const mapLink = $("mapLink");
         if (address) {
@@ -262,172 +463,94 @@
         $("cleanerNotes").hidden = !note;
         $("roomPhoto").src = "../images/Gambar%20Panjang.png";
 
-        const addons = Array.isArray(booking.addonItems) && booking.addonItems.length
-            ? booking.addonItems.filter(item => item && text(item.name))
-            : Array.isArray(booking.addons)
-                ? booking.addons.filter(name => typeof name === "string").map(name => ({ name }))
-                : [];
-
-        const total = booking.price ?? booking.subtotal;
-        const basePrice = booking.basePrice ?? (
-            addons.length === 0 || booking.addonTotal != null
-                ? Number(total) - Number(booking.addonTotal ?? 0)
-                : null
-        );
+        const addons = booking.addonItems.filter(item => item.name);
+        const total = booking.price;
 
         $("billItems").replaceChildren(
-            billLine([room, packageName].filter(Boolean).join(" — ") || "Layanan", booking.serviceDescription, basePrice),
-            ...addons.map(addon => billLine(addon.name, "", addon.price))
+            billLine(
+                [room, packageName].filter(Boolean).join(" — ") || "Layanan",
+                booking.serviceName,
+                booking.basePrice
+            ),
+            ...addons.map(addon => billLine(
+                `Add-on ${addon.name}${addon.quantity > 1 ? ` (${addon.quantity}×)` : ""}`,
+                "",
+                addon.price * addon.quantity
+            ))
         );
 
-        const totalNumber = Number(total);
-        put("billTotal", total != null && Number.isFinite(totalNumber)
-            ? currency.format(totalNumber)
+        put("billTotal", Number.isFinite(Number(total))
+            ? currency.format(Number(total))
             : "—");
 
-        const discount = Number(booking.discount || 0);
-        put("discountAmount", `- ${currency.format(discount > 0 ? discount : 0)}`);
+        put("discountAmount", "- Rp 0");
 
         const payment = text(booking.payment).toUpperCase();
         const paymentStatus = text(booking.paymentStatus) || "Belum diverifikasi";
         put("paymentBadge", [paymentStatus, payment].filter(Boolean).join(" · "));
-        put("paymentTimestamp", clock(booking.paidAt || booking.paymentAt));
+        put("paymentTimestamp", clock(booking.paidAt));
+        $("paymentNotice").hidden = true;
 
-        const timeline = $("timeline");
-timeline.replaceChildren();
-
-const showDemoHistory = true;
-const isPaid = /^(lunas|paid|terverifikasi)$/i.test(paymentStatus);
-const isBankTransfer = /\bTRANSFER\b/i.test(payment);
-const isDemoPayment = showDemoHistory && !isPaid
-    && (payment === "QRIS" || isBankTransfer);const region = text(booking.region || booking.district);
-const showDemoHub = showDemoHistory && Boolean(region);
-
-const recordedCreatedAt = dateValue(booking.createdAt);
-const demoDate = date ? new Intl.DateTimeFormat("sv-SE", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-}).format(date) : "";
-
-const createdAt = recordedCreatedAt
-    ? recordedCreatedAt.toISOString()
-    : showDemoHistory && demoDate
-        ? `${demoDate}T07:35:00+07:00`
-        : null;
-
-if (isPaid || isDemoPayment) {
-    const paymentTime = isDemoPayment
-        ? (createdAt ? new Date(new Date(createdAt).getTime() + 5 * 60_000).toISOString() : null)
-        : (booking.paidAt || booking.paymentAt);
-
-    addActivity("Pembayaran Terverifikasi Lunas", "", paymentTime);
-
-    const card = timeline.lastElementChild.querySelector(".activity");
-    card.querySelector("h3").insertAdjacentHTML("beforeend", `
-        <svg class="history-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="8"/>
-            <circle cx="12" cy="12" r="1" fill="currentColor"/>
-        </svg>
-    `);
-
-    const paragraph = card.querySelector("p");
-    const method = /\bTRANSFER\b/i.test(payment) && /\bBCA\b/i.test(payment)
-    ? "Transfer Bank BCA"
-    : payment || "pembayaran";    paragraph.append(isDemoPayment ? `Transaksi instan ${method}` : `Transaksi ${method}`);
-
-    if (total != null && Number.isFinite(totalNumber)) {
-        paragraph.append(" senilai ", make("strong", "", currency.format(totalNumber)));
-    }
-
-    paragraph.append(isDemoPayment
-        ? " berhasil diverifikasi secara otomatis oleh sistem. Status invoice: LUNAS. (Simulasi)"
-        : " telah terverifikasi. Status invoice: LUNAS."
-    );
-
-    const transactionId = isDemoPayment
-    ? `DEMO-${method.trim().replace(/\s+/g, "-")}-${id}`
-    : text(booking.transactionId);
-
-    if (transactionId) {
-        card.append(make("span", "history-transaction", `▤ ID Transaksi: ${transactionId}`));
-    }
-}
-
-const customer = text(booking.customerName);
-const slot = session && (/WIB$/i.test(session) ? session : `${session} WIB`);
-const schedule = date ? ` untuk jadwal pengerjaan ${dateFormat.format(date)}` : "";
-const slotCopy = slot ? `, slot pukul ${slot}` : "";
-const hubCopy = showDemoHub
-    ? ` Sistem otomatis mencari mitra terverifikasi di area ${region}.`
-    : "";
-
-addActivity(
-    "Pesanan Berhasil Dibuat",
-    `Pelanggan${customer ? ` ${customer}` : ""} telah menyelesaikan formulir pemesanan online${schedule}${slotCopy}.${hubCopy}`,
-    createdAt
-);
-
-if (showDemoHub) {
-    const hub = make("span", "history-hub");
-    hub.innerHTML = `
-        <svg class="history-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/>
-            <circle cx="12" cy="10" r="2.5"/>
-        </svg>
-    `;
-
-    hub.append(make("span", "", `GriyaResik ${region} Operational Hub #04 (Simulasi)`));
-    timeline.lastElementChild.querySelector(".activity").append(hub);
-}
-
-const demoNote = $("historyDemoNote");
-demoNote.textContent = "Mode simulasi: contoh konfirmasi, verifikasi pembayaran, waktu yang belum tercatat, dan hub operasional. Tidak mengubah status pembayaran asli.";
-demoNote.hidden = !(isDemoPayment || showDemoHub || (!recordedCreatedAt && createdAt));
-put("historySyncText", "Auto-Sync Aktif");
-
-        const message = `Halo GriyaResik, saya ingin bertanya tentang pesanan #${id}.`;
-        const whatsappUrl = `https://wa.me/${CS_PHONE}?text=${encodeURIComponent(message)}`;
-
-        $("supportLink").href = whatsappUrl;
-
+        renderWorker(booking, id);
+        renderTimeline(booking, id);
         renderProgress(booking);
+        renderReceiptAction(booking);
+
+        const message = `Halo GriyaResik, saya ingin bertanya tentang pesanan ${formatId(id)}.`;
+        $("supportLink").href =
+            `https://wa.me/${CS_PHONE}?text=${encodeURIComponent(message)}`;
+
+        activeBooking = booking;
     }
 
-    async function displayOrder(id) {
+    async function displayOrder(id, options = {}) {
         const bookingId = normalizeId(id);
         const message = $("message");
+        const silent = Boolean(options.silent);
 
-        $("orderContent").hidden = true;
-        $("empty").hidden = true;
-        message.hidden = true;
+        if (!silent) {
+            $("orderContent").hidden = true;
+            $("empty").hidden = true;
+            message.hidden = true;
+        }
 
         try {
             const bookings = await getBookings();
 
             if (!bookings.length) {
-                $("empty").hidden = false;
+                if (!silent) $("empty").hidden = false;
                 return;
             }
 
-           const booking = bookingId
+            const booking = bookingId
                 ? bookings.find(item => normalizeId(item.id) === bookingId)
                 : bookings[bookings.length - 1];
 
             if (!booking) {
-                message.textContent = `Pesanan #${bookingId} tidak ditemukan. Periksa kode reservasinya.`;
+                message.textContent =
+                    `Pesanan ${formatId(bookingId)} tidak ditemukan. Periksa kode reservasinya.`;
                 message.hidden = false;
                 return;
             }
 
             renderBooking(booking);
-            searchInput.value = `#${normalizeId(booking.id)}`;
-            $("orderContent").hidden = false;
+            searchInput.value = formatId(booking.id);
+
+            if (!silent) $("orderContent").hidden = false;
         } catch {
-            message.textContent = "Data pesanan tidak bisa dimuat. Periksa koneksi atau login kembali.";
+            message.textContent =
+                "Data pesanan tidak bisa dimuat. Periksa koneksi atau login kembali.";
             message.hidden = false;
         }
+    }
+
+    function setCurrentId(value) {
+        currentId = normalizeId(value);
+
+        const url = new URL(window.location.href);
+        if (currentId) url.searchParams.set("id", currentId);
+        else url.searchParams.delete("id");
+        window.history.replaceState(null, "", url.href);
     }
 
     form.addEventListener("submit", event => {
@@ -436,11 +559,8 @@ put("historySyncText", "Auto-Sync Aktif");
         const id = normalizeId(searchInput.value);
         if (!id) return;
 
-        const url = new URL(window.location.href);
-        url.searchParams.set("id", id);
-        window.history.replaceState(null, "", url.href);
-
-        searchInput.value = `#${id}`;
+        setCurrentId(id);
+        searchInput.value = formatId(id);
         displayOrder(id);
     });
 
@@ -448,18 +568,41 @@ put("historySyncText", "Auto-Sync Aktif");
         event.currentTarget.hidden = true;
     });
 
+    const refreshButton = $("refreshStatusBtn");
+    refreshButton.addEventListener("click", async () => {
+        refreshButton.disabled = true;
+        const originalLabel = refreshButton.textContent;
+        refreshButton.textContent = "Memuat...";
+
+        try {
+            await displayOrder(
+                currentId || (activeBooking && activeBooking.id),
+                { silent: true }
+            );
+        } finally {
+            refreshButton.disabled = false;
+            refreshButton.textContent = originalLabel;
+        }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden || !currentId) return;
+        displayOrder(currentId, { silent: true });
+    });
+
+    window.setInterval(() => {
+        if (document.hidden || !currentId) return;
+        displayOrder(currentId, { silent: true });
+    }, REFRESH_INTERVAL);
+
     put("year", new Date().getFullYear());
 
-    const initialId = normalizeId(
-        new URLSearchParams(window.location.search).get("id")
-    );
-
-    if (initialId) searchInput.value = `#${initialId}`;
-    displayOrder(initialId);
+    if (currentId) searchInput.value = formatId(currentId);
+    displayOrder(currentId);
 
     window.addEventListener("storage", event => {
         if (event.key === BOOKINGS_KEY) {
-            displayOrder(new URLSearchParams(window.location.search).get("id"));
+            displayOrder(currentId, { silent: true });
         }
     });
 })();

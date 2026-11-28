@@ -14,6 +14,8 @@
     >
 
     <script src="../js/api.js"></script>
+    <script src="../js/reservation-code.js"></script>
+    <script src="../js/receipt.js"></script>
     <script src="../js/my-bookings 1.js" defer></script>
 
     <style>
@@ -79,6 +81,7 @@
         .container{width:calc(100% - 64px);max-width:1200px;margin:26px auto 40px}
         .card { min-width: 0; border: 1px solid var(--border); border-radius: 17px; background: white; box-shadow: 0 2px 3px rgb(25 62 47 / 3%); }
         .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 15px; border: 1px solid var(--green); border-radius: 9px; background: var(--green); color: white; font-size: 12px; font-weight: 600; white-space: nowrap; }
+        .receipt-action { width: 100%; margin-top: 18px; }
         .button.light { border-color: var(--border); background: white; color: var(--green); }
         .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 25px; background: var(--green-light); font-size: 11px; font-weight: 500; line-height: 1.4; }
         .pill.pink { border: 1px solid var(--pink); background: color-mix(in srgb, var(--pink) 40%, white); color: #804b51; }
@@ -141,6 +144,20 @@
         .tracking-heading h3 { font-size: 11px; font-weight: 700; }
         .tracking-heading p { color: var(--muted); font-size: 10px; }
         .tracking-heading strong { color: var(--green); }
+        .tracking-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .refresh-status {
+            padding: 7px 11px;
+            border: 1px solid #d4e4d8;
+            border-radius: 9px;
+            background: #fff;
+            color: var(--green);
+            font-family: inherit;
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .refresh-status:hover { background: var(--green-light); }
+        .refresh-status:disabled { cursor: wait; opacity: .6; }
         .progress { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 19px 0 0; padding: 0; list-style: none; }
         .progress li {
             position: relative;
@@ -1290,16 +1307,16 @@
 <div class="overview-item">
     <span class="label">MITRA BERTUGAS</span>
     <div class="worker-name">
-        <strong>Siti Rahmawati</strong>
-        <span class="rating">4.9 ★</span>
+        <strong id="workerName">—</strong>
+        <span class="rating">Terverifikasi</span>
     </div>
-    <p>Mitra simulasi · ID: DEMO-1102</p>
+    <p id="workerMeta">Petugas belum ditugaskan</p>
 </div>
         <div class="overview-item">
         <span class="label">AKSI CEPAT MITRA</span>
 
         <div class="worker-actions">
-            <button type="button" disabled title="Nomor WhatsApp mitra belum tersedia">
+            <button type="button" id="workerWhatsapp" disabled title="Petugas belum ditugaskan">
                 <svg class="icon" aria-hidden="true">
                     <use href="#i-wa"/>
                 </svg>
@@ -1309,6 +1326,7 @@
             <button
                 type="button"
                 class="phone"
+                id="workerPhone"
                 disabled
                 aria-label="Telepon mitra"
                 title="Nomor telepon mitra belum tersedia"
@@ -1323,16 +1341,23 @@
 
                 <div class="tracking-heading">
                     <h3>TAHAPAN LAYANAN HARI INI</h3>
-                    <p>
-                        Terakhir diperbarui:
-                        <strong id="lastUpdated">—</strong>
-                    </p>
+                    <div class="tracking-actions">
+                        <p>
+                            Terakhir diperbarui:
+                            <strong id="lastUpdated">—</strong>
+                        </p>
+                        <button
+                            type="button"
+                            class="refresh-status"
+                            id="refreshStatusBtn"
+                        >Refresh Status</button>
+                    </div>
                 </div>
 
                 <ol
                     class="progress"
                     id="progress"
-                    aria-label="Tahapan layanan simulasi"
+                    aria-label="Tahapan layanan"
                 ></ol>
             </section>
 
@@ -1468,6 +1493,12 @@
         <strong id="paymentTimestamp"></strong>
     </div>
 </div>
+
+<button
+    type="button"
+    class="button receipt-action"
+    id="receiptBtn"
+>Lihat / Cetak Bukti Reservasi</button>
 
 <p id="paymentNotice" hidden></p>
     </section>
