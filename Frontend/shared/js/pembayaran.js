@@ -109,6 +109,7 @@ function statusLabel(status) {
 
     if (["rejected", "ditolak"].includes(value)) return "Ditolak";
     if (["refunded", "dikembalikan"].includes(value)) return "Dikembalikan";
+    if (value === "expired") return "Kedaluwarsa";
     if (["pending", "menunggu pembayaran"].includes(value)) {
         return "Menunggu Pembayaran";
     }
@@ -129,6 +130,7 @@ function getStatusClass(status) {
 
         case "Ditolak":
         case "Dikembalikan":
+        case "Kedaluwarsa":
             return "status-cancel";
 
         default:
@@ -158,6 +160,8 @@ function mapPayment(row) {
         amount: Number(row.amount || 0),
         status: statusLabel(rawStatus),
         rawStatus,
+        expired: Boolean(row.expired),
+        expiresAt: row.expires_at || null,
         proof: row.proof_image
             ? `${window.API_URL}/uploads/${encodeURIComponent(row.proof_image)}`
             : null,
@@ -494,7 +498,8 @@ function showDetail(id) {
 
     if (
         item.method === "QRIS" &&
-        item.rawStatus !== "paid"
+        item.rawStatus !== "paid" &&
+        !item.expired
     ) {
 
         modalActions.innerHTML += `

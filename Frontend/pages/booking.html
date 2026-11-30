@@ -3430,11 +3430,89 @@ button, input, select, textarea {
     padding: 8px;
 }
 
+.booking-step[data-step="4"] .qris-detail img[hidden] {
+    display: none;
+}
+
 .booking-step[data-step="4"] .qris-detail span {
     font-size: 12px;
     line-height: 1.5;
     color: #6d7a73;
     text-align: center;
+}
+
+.booking-step[data-step="4"] .final-qr-placeholder {
+    padding: 12px;
+    border: 1px dashed #cfe0d5;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.booking-step[data-step="4"] .final-qr-result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.booking-step[data-step="4"] .final-qr-result[hidden],
+.booking-step[data-step="4"] .final-qr-placeholder[hidden] {
+    display: none;
+}
+
+.booking-step[data-step="4"] .final-qr-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+}
+
+.booking-step[data-step="4"] .final-qr-heading strong {
+    color: #193e2f;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.booking-step[data-step="4"] .final-qr-heading span {
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.booking-step[data-step="4"] .final-qr-result > strong {
+    color: #193e2f;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.booking-step[data-step="4"] .final-qr-check {
+    width: 100%;
+    min-height: 34px;
+    padding: 8px 12px;
+    border: 1px solid #193e2f;
+    border-radius: 8px;
+    background: #e8eee5;
+    color: #193e2f;
+    font-family: 'Inter', Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.booking-step[data-step="4"] .final-qr-result p {
+    margin: 0;
+    font-size: 11px;
+}
+
+.booking-step[data-step="4"] .final-qr-timer {
+    min-height: 16px;
+    color: #6d7a73;
+    text-align: center;
+}
+
+.booking-step[data-step="4"] .final-qr-timer[data-expired="true"] {
+    color: #a84c43;
+    font-weight: 700;
 }
 
 .booking-step[data-step="4"] .final-confirm-button {
@@ -3461,6 +3539,11 @@ button, input, select, textarea {
 
     cursor: pointer;
     transition: background 0.2s ease;
+}
+
+.booking-step[data-step="4"] .final-confirm-button[hidden],
+.booking-step[data-step="4"] .final-back-summary-button[hidden] {
+    display: none;
 }
 
 .booking-step[data-step="4"] .final-confirm-button:hover {
@@ -3515,6 +3598,96 @@ button, input, select, textarea {
 .booking-step[data-step="4"] .final-back-summary-button:hover {
     background: #f1f7f2;
     border-color: #193e2f;
+}
+
+/* KARTU HASIL BOOKING DI LANGKAH 5 */
+.booking-step[data-step="4"] .final-booking-result {
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid #cfe0d5;
+    border-radius: 16px;
+    background: #f4f8f5;
+}
+
+.booking-step[data-step="4"] .final-booking-result[hidden] {
+    display: none;
+}
+
+.booking-step[data-step="4"] .final-booking-result h3 {
+    margin: 0 0 6px;
+    color: #193e2f;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.booking-step[data-step="4"] .final-booking-result > p {
+    margin: 0 0 12px;
+    color: #6d7a73;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.booking-step[data-step="4"] .final-booking-code {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e1ebe4;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.booking-step[data-step="4"] .final-booking-code strong {
+    color: #193e2f;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.booking-step[data-step="4"] .final-booking-code button {
+    padding: 7px 10px;
+    border: 1px solid #193e2f;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #193e2f;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.booking-step[data-step="4"] .final-copy-feedback {
+    margin: 8px 0 0 !important;
+    font-size: 11px !important;
+}
+
+.booking-step[data-step="4"] .final-booking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.booking-step[data-step="4"] .final-booking-actions button,
+.booking-step[data-step="4"] .final-booking-actions a {
+    flex: 1 1 140px;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: 1px solid #193e2f;
+    border-radius: 8px;
+    background: #193e2f;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.booking-step[data-step="4"] .final-booking-actions .secondary {
+    background: #ffffff;
+    color: #193e2f;
 }
 
 .booking-step[data-step="4"] .final-guarantees {
@@ -6667,7 +6840,7 @@ textarea,
     </div>
 </div>
 
-<!-- DETAIL KODE QRIS -->
+<!-- DETAIL QRIS DINAMIS -->
 <div
     class="final-payment-detail qris-detail"
     id="qrisPaymentInfo"
@@ -6675,15 +6848,28 @@ textarea,
 >
     <small>SCAN QRIS PEMBAYARAN</small>
 
-    <img
-        id="qrisPaymentImage"
-        src="../images/qris.jpeg"
-        alt="Kode QRIS pembayaran GriyaResik"
-    >
-
-    <span id="qrisPaymentNote">
-        Scan QRIS di bawah ini untuk menyelesaikan pembayaran.
+    <span class="final-qr-placeholder" id="qrisPaymentPlaceholder">
+        QR akan muncul setelah booking dikonfirmasi.
     </span>
+
+    <div class="final-qr-result" id="qrisPaymentResult" hidden>
+        <div class="final-qr-heading">
+            <strong>QRIS Pembayaran</strong>
+            <span id="qrisPaymentStatus">Menunggu Pembayaran</span>
+        </div>
+
+        <img id="qrisPaymentImage" alt="QRIS Pembayaran GriyaResik">
+
+        <strong id="qrisPaymentAmount">Rp 0</strong>
+
+        <button type="button" class="final-qr-check" id="qrisPaymentCheck">
+            Cek Status Pembayaran
+        </button>
+
+        <p class="final-qr-timer" id="qrisPaymentTimer" role="status" aria-live="polite"></p>
+
+        <p id="qrisPaymentFeedback" role="status" aria-live="polite"></p>
+    </div>
 </div>
 <!-- AKHIR DETAIL QRIS -->
 
@@ -6711,6 +6897,32 @@ textarea,
     </svg>
     <span>Kembali ke Ringkasan Pesanan</span>
 </button>
+
+<!-- HASIL BOOKING TETAP DI LANGKAH 5 -->
+<div class="final-booking-result" id="step5BookingResult" hidden>
+    <h3>Reservasi Tersimpan</h3>
+    <p>
+        Kode reservasi dan rincian pembayaran tersedia di halaman ini.
+    </p>
+
+    <div class="final-booking-code">
+        <strong id="step5BookingCode">#0</strong>
+        <button type="button" id="step5CopyCode">Salin Kode</button>
+    </div>
+
+    <p class="final-copy-feedback"
+       id="step5CopyFeedback"
+       role="status"
+       aria-live="polite"></p>
+
+    <div class="final-booking-actions">
+        <button type="button" id="step5Receipt">Lihat / Cetak Bukti</button>
+        <a href="my-bookings%201.html" id="step5Track">Lacak Pesanan</a>
+        <button type="button" class="secondary" id="step5ViewConfirmation">
+            Lihat Detail Reservasi
+        </button>
+    </div>
+</div>
 
 <!-- INFORMASI KEAMANAN -->
     <div class="final-guarantees">

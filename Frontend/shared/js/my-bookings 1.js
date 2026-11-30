@@ -165,10 +165,6 @@
                     ? "Lunas"
                     : "Belum dibayar",
             paymentId: item.payment_id || null,
-            providerReference: item.provider_reference || null,
-            qrPayload: item.qr_payload || null,
-            qrUrl: item.qr_url || null,
-            transactionId: item.transaction_id || null,
             paidAt: item.paid_at,
             createdAt: item.created_at || null,
             updatedAt: item.updated_at || null
@@ -421,140 +417,6 @@
         };
     }
 
-    async function ensurePaymentQr(booking) {
-        if (booking.qrUrl || !/qris/i.test(text(booking.payment))) {
-            return booking;
-        }
-
-        const token = sessionStorage.getItem("token");
-        if (!token) return booking;
-
-        try {
-            const response = await fetch(
-                window.API_URL + "/api/payments/create",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
-                    },
-                    body: JSON.stringify({
-                        booking_id: normalizeId(booking.id)
-                    })
-                }
-            );
-
-            const payload = await response.json();
-
-            if (!response.ok) {
-                throw new Error(payload.message || "QRIS gagal dibuat.");
-            }
-
-            const payment = payload.payment || {};
-
-            booking.qrUrl = payment.qr_url || null;
-            booking.qrPayload = payment.qr_payload || null;
-            booking.providerReference =
-                payment.reference || payment.provider_reference || null;
-            booking.paymentId =
-                payment.payment_id || payment.id || booking.paymentId;
-            booking.paymentStatusRaw =
-                text(payment.status).toLowerCase() || booking.paymentStatusRaw;
-        } catch (error) {
-            booking.qrError = error.message || "QRIS gagal dibuat.";
-        }
-
-        return booking;
-    }
-
-    function renderPaymentQr(booking) {
-        const panel = $("paymentQrPanel");
-        if (!panel) return;
-
-        const isQris = /qris/i.test(text(booking.payment));
-        panel.hidden = !isQris;
-        if (!isQris) return;
-
-        const image = $("paymentQrImage");
-        const status = $("paymentQrStatus");
-        const feedback = $("paymentQrFeedback");
-
-        $("paymentQrAmount").textContent =
-            currency.format(Number(booking.price) || 0);
-
-        if (image) {
-            if (booking.qrUrl) image.src = booking.qrUrl;
-            else image.removeAttribute("src");
-        }
-
-        status.textContent =
-            booking.paymentStatusRaw === "paid"
-                ? "Lunas"
-                : "Menunggu Pembayaran";
-
-        feedback.textContent = booking.qrUrl ? "" : "Menyiapkan QRIS...";
-
-        ensurePaymentQr(booking).then(updated => {
-            if (updated.qrUrl && image) image.src = updated.qrUrl;
-            status.textContent =
-                updated.paymentStatusRaw === "paid"
-                    ? "Lunas"
-                    : "Menunggu Pembayaran";
-            feedback.textContent = updated.qrUrl
-                ? ""
-                : updated.qrError || "QRIS belum tersedia.";
-        });
-
-        const checkButton = $("paymentQrCheck");
-
-        if (checkButton) {
-            checkButton.onclick = async () => {
-                feedback.textContent = "Mengecek status pembayaran...";
-
-                try {
-                    const token = sessionStorage.getItem("token");
-
-                    const response = await fetch(
-                        window.API_URL +
-                            "/api/payments/status/" +
-                            encodeURIComponent(normalizeId(booking.id)),
-                        {
-                            headers: {
-                                Authorization: `Bearer ${token}`
-                            }
-                        }
-                    );
-
-                    const payload = await response.json();
-
-                    if (!response.ok) {
-                        throw new Error(
-                            payload.message || "Status gagal diambil."
-                        );
-                    }
-
-                    const payment = payload.payment || {};
-                    const raw = text(payment.status).toLowerCase();
-
-                    booking.paymentStatusRaw = raw;
-                    booking.qrUrl = payment.qr_url || booking.qrUrl;
-
-                    if (booking.qrUrl && image) image.src = booking.qrUrl;
-
-                    status.textContent =
-                        raw === "paid" ? "Lunas" : "Menunggu Pembayaran";
-                    feedback.textContent =
-                        raw === "paid"
-                            ? "Pembayaran sudah diterima admin."
-                            : "Pembayaran belum terdeteksi.";
-                } catch (error) {
-                    feedback.textContent =
-                        error.message || "Gagal mengecek status pembayaran.";
-                }
-            };
-        }
-    }
-
     function renderBooking(booking) {
         const id = normalizeId(booking.id);
         const packageName = packageNames[booking.package] || text(booking.package);
@@ -635,7 +497,6 @@
         renderTimeline(booking, id);
         renderProgress(booking);
         renderReceiptAction(booking);
-        renderPaymentQr(booking);
 
         const message = `Halo GriyaResik, saya ingin bertanya tentang pesanan ${formatId(id)}.`;
         $("supportLink").href =

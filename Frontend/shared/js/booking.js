@@ -191,6 +191,16 @@ const roomImages = {
 let currentStep = 0;
 let selectedRoom = null;
 let selectedPackage = null;
+let confirmedBooking = null;
+
+// QRIS mock berlaku 10 menit. Simpan booking yang masih menunggu bayar
+// supaya QR bisa ditampilkan kembali setelah halaman di-refresh.
+const PENDING_BOOKING_KEY = "griyaresikPendingBooking";
+let qrExpiresAt = null;
+let paymentWatchTimer = null;
+let paymentWatchTick = 0;
+let paymentCheckBusy = false;
+let paymentGuardActive = false;
 
 // AMBIL DATA DARI HALAMAN LAYANAN
 const bookingParams = new URLSearchParams(window.location.search);
@@ -1124,7 +1134,17 @@ if (!selectedPayment) {
                 }
             }
             
-            showBookingConfirmation(booking);
+            // Hasil booking tetap ditampilkan di langkah 5, termasuk QRIS.
+            confirmedBooking = booking;
+            showBookingConfirmation(booking, false);
+            showStep5BookingResult(booking);
+
+            if (/qris/i.test(booking.payment || "")) {
+                sessionStorage.setItem(
+                    PENDING_BOOKING_KEY,
+                    JSON.stringify(booking)
+                );
+            }
         
         } catch (error) {
             console.error("Booking error:", error);
@@ -1163,6 +1183,8 @@ backBtn.addEventListener("click", () => {
 
 renderStep();
 
+// Pulihkan QR booking yang masih menunggu pembayaran setelah refresh.
+restorePendingBooking();
 
 // =====================================
 // STEP 5 — INTERAKSI TANGGAL, JAM, LOKASI
@@ -1550,8 +1572,11 @@ paymentRadios.forEach(radio => {
 updatePaymentDetails();
 
 // KONFIRMASI PESANAN DALAM HALAMAN BOOKING YANG SAMA
-function showBookingConfirmation(booking) {
+function showBookingConfirmation(booking, reveal = true) {
     const section = document.getElementById("bookingConfirmation");
+    const billItems = document.getElementById("bcBillItems");
+
+    if (billItems) billItems.replaceChildren();
 
     updateBookingConfirmationProgress(booking);
 
@@ -2016,13 +2041,443 @@ document.getElementById("bcPackageNotes").hidden = !noteText;
         printBookingReceipt(booking);
     };
 
-    document.querySelector("main.booking-container").hidden = true;
-    section.hidden = false;
-    document.body.classList.add("booking-confirmed");
+    if (reveal) {
+        document.querySelector("main.booking-container").hidden = true;
+        section.hidden = false;
+        document.body.classList.add("booking-confirmed");
+
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        document.getElementById("bcTitle").focus({ preventScroll: true });
+    }
+}
+
+// HASIL BOOKING TETAP DI LANGKAH 5 (TERMASUK QRIS DINAMIS)
+function showStep5BookingResult(booking) {
+    confirmedBooking = booking;
+
+    const result = document.getElementById("step5BookingResult");
+    if (!result) return;
+
+    const code = window.GriyaResikCode
+        ? window.GriyaResikCode.format(booking.id)
+        : `#${booking.id}`;
+
+    const set = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+    };
+
+    const money = value =>
+        "Rp " + Number(value).toLocaleString("id-ID");
+
+    set("step5BookingCode", code);
+
+    const confirmButton = document.getElementById("finalConfirmButton");
+    const backButton = document.getElementById("finalBackSummaryButton");
+
+    if (confirmButton) confirmButton.hidden = true;
+    if (backButton) backButton.hidden = true;
+
+    result.hidden = false;
+
+    const track = document.getElementById("step5Track");
+
+    if (track) {
+        track.href =
+            "my-bookings%201.html?id=" + encodeURIComponent(booking.id);
+    }
+
+    const copyButton = document.getElementById("step5CopyCode");
+
+    if (copyButton) {
+        copyButton.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(code);
+                set("step5CopyFeedback", "Kode reservasi " + code + " tersalin.");
+            } catch {
+                set(
+                    "step5CopyFeedback",
+                    "Salin kode ini secara manual: " + code
+                );
+            }
+        };
+    }
+
+    const receiptButton = document.getElementById("step5Receipt");
+
+    if (receiptButton) {
+        receiptButton.onclick = () => printBookingReceipt(booking);
+    }
+
+    const detailButton = document.getElementById("step5ViewConfirmation");
+
+    if (detailButton) {
+        detailButton.onclick = () => showBookingConfirmation(confirmedBooking);
+    }
+
+    // QRIS dinamis menggantikan placeholder di panel pembayaran langkah 5.
+    setupPaymentDisplay(booking);
+
+    // Metode pembayaran dikunci supaya pilihan tidak menyembunyikan QR.
+    paymentRadios.forEach(radio => {
+        radio.disabled = true;
+    });
 
     window.scrollTo({ top: 0, behavior: "smooth" });
-    document.getElementById("bcTitle").focus({ preventScroll: true });
 }
+
+// =====================================
+// QRIS: HITUNG MUNDUR, CEK STATUS, KUNCI HALAMAN
+// =====================================
+
+function isPaymentPaid(status) {
+    return [
+        "paid",
+        "success",
+        "successful",
+        "completed",
+        "lunas"
+    ].includes(String(status || "").trim().toLowerCase());
+}
+
+function isPaymentExpired(payment) {
+    if (!payment) return false;
+
+    return (
+        payment.expired === true ||
+        String(payment.status || "").trim().toLowerCase() === "expired"
+    );
+}
+
+function setPaymentText(id, value) {
+    const element = document.getElementById(id);
+
+    if (element) element.textContent = value;
+}
+
+function setPaymentGuard(active) {
+    paymentGuardActive = Boolean(active);
+}
+
+function paymentGuardShouldBlock() {
+    return paymentGuardActive && !window.__GRIYA_SKIP_PAYMENT_GUARD__;
+}
+
+function updateQrTimer(expiresAt) {
+    const timer = document.getElementById("qrisPaymentTimer");
+
+    if (!timer) return;
+
+    if (!expiresAt) {
+        timer.textContent = "";
+        timer.removeAttribute("data-expired");
+        return;
+    }
+
+    const remaining = new Date(expiresAt).getTime() - Date.now();
+
+    if (!Number.isFinite(remaining)) {
+        timer.textContent = "";
+        return;
+    }
+
+    if (remaining <= 0) {
+        timer.textContent = "Waktu pembayaran habis.";
+        timer.setAttribute("data-expired", "true");
+        return;
+    }
+
+    timer.removeAttribute("data-expired");
+
+    const seconds = Math.ceil(remaining / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+
+    timer.textContent =
+        "Sisa waktu pembayaran " +
+        String(minutes).padStart(2, "0") +
+        ":" +
+        String(rest).padStart(2, "0");
+}
+
+function stopPaymentWatch() {
+    if (paymentWatchTimer) clearInterval(paymentWatchTimer);
+
+    paymentWatchTimer = null;
+}
+
+function applyPaymentStatus(booking, payment, options = {}) {
+    if (payment) {
+        booking.paymentInfo = { ...(booking.paymentInfo || {}), ...payment };
+
+        if (payment.expires_at) qrExpiresAt = payment.expires_at;
+    }
+
+    const info = booking.paymentInfo || {};
+    const paid = isPaymentPaid(info.status);
+    const expired = isPaymentExpired(info);
+
+    setPaymentText(
+        "qrisPaymentAmount",
+        "Rp " + Number(booking.price).toLocaleString("id-ID")
+    );
+
+    setPaymentText(
+        "qrisPaymentStatus",
+        paid ? "Lunas" : expired ? "Kedaluwarsa" : "Menunggu Pembayaran"
+    );
+
+    const image = document.getElementById("qrisPaymentImage");
+
+    if (image) {
+        image.hidden = expired;
+
+        if (info.qr_url) image.src = info.qr_url;
+        else image.removeAttribute("src");
+    }
+
+    if (booking.paymentError) {
+        setPaymentText("qrisPaymentFeedback", booking.paymentError);
+    } else if (paid) {
+        setPaymentText("qrisPaymentFeedback", "Pembayaran sudah diterima.");
+    } else if (expired) {
+        setPaymentText(
+            "qrisPaymentFeedback",
+            "Waktu habis. Pesanan dibatalkan otomatis. Silakan booking ulang."
+        );
+    } else if (options.message !== undefined) {
+        setPaymentText("qrisPaymentFeedback", options.message);
+    }
+
+    const checkButton = document.getElementById("qrisPaymentCheck");
+
+    if (checkButton) checkButton.hidden = paid || expired;
+
+    updateQrTimer(info.expires_at || qrExpiresAt);
+
+    if (paid || expired) {
+        stopPaymentWatch();
+        setPaymentGuard(false);
+
+        if (paid || expired) {
+            sessionStorage.removeItem(PENDING_BOOKING_KEY);
+        }
+    } else {
+        setPaymentGuard(true);
+    }
+}
+
+async function checkPaymentStatus(booking, manual = false) {
+    if (paymentCheckBusy) return;
+
+    paymentCheckBusy = true;
+
+    if (manual) {
+        setPaymentText("qrisPaymentFeedback", "Mengecek status pembayaran...");
+    }
+
+    try {
+        const token = sessionStorage.getItem("token");
+        const response = await fetch(
+            window.API_URL +
+                "/api/payments/status/" +
+                encodeURIComponent(booking.id),
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        const payload = await response.json();
+
+        if (!response.ok) {
+            throw new Error(payload.message || "Status gagal diambil.");
+        }
+
+        const payment = payload.payment || {};
+        applyPaymentStatus(booking, payment);
+
+        if (
+            manual &&
+            !isPaymentPaid(payment.status) &&
+            !isPaymentExpired(payment)
+        ) {
+            setPaymentText(
+                "qrisPaymentFeedback",
+                "Pembayaran belum terdeteksi."
+            );
+        }
+    } catch (error) {
+        setPaymentText(
+            "qrisPaymentFeedback",
+            error.message || "Gagal mengecek status pembayaran."
+        );
+    } finally {
+        paymentCheckBusy = false;
+    }
+}
+
+function startPaymentWatch(booking) {
+    stopPaymentWatch();
+
+    const info = booking.paymentInfo || {};
+
+    if (isPaymentPaid(info.status) || isPaymentExpired(info)) return;
+
+    paymentWatchTick = 0;
+
+    paymentWatchTimer = setInterval(() => {
+        updateQrTimer(qrExpiresAt);
+
+        paymentWatchTick += 1;
+
+        if (paymentWatchTick % 5 === 0) {
+            checkPaymentStatus(booking, false);
+        }
+    }, 1000);
+}
+
+function setupPaymentDisplay(booking) {
+    const isQris = /qris/i.test(booking.payment || "");
+    const info = booking.paymentInfo || {};
+    const placeholder = document.getElementById("qrisPaymentPlaceholder");
+    const qrResult = document.getElementById("qrisPaymentResult");
+
+    if (placeholder) placeholder.hidden = true;
+
+    if (!qrResult) return;
+
+    qrResult.hidden = !isQris;
+
+    if (!isQris) return;
+
+    qrExpiresAt = info.expires_at || null;
+
+    applyPaymentStatus(booking, info, {
+        message: info.qr_url ? "" : "QRIS belum tersedia."
+    });
+
+    const checkButton = document.getElementById("qrisPaymentCheck");
+
+    if (checkButton) {
+        checkButton.onclick = () => checkPaymentStatus(booking, true);
+    }
+
+    startPaymentWatch(booking);
+}
+
+async function restorePendingBooking() {
+    const raw = sessionStorage.getItem(PENDING_BOOKING_KEY);
+
+    if (!raw) return;
+
+    let saved;
+
+    try {
+        saved = JSON.parse(raw);
+    } catch {
+        sessionStorage.removeItem(PENDING_BOOKING_KEY);
+        return;
+    }
+
+    const token = sessionStorage.getItem("token");
+
+    if (!token || !saved.id) return;
+
+    try {
+        let response = await fetch(
+            window.API_URL +
+                "/api/payments/status/" +
+                encodeURIComponent(saved.id),
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+
+        let payload = await response.json();
+
+        if (!response.ok && response.status === 404) {
+            response = await fetch(window.API_URL + "/api/payments/create", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ booking_id: saved.id })
+            });
+
+            payload = await response.json();
+        }
+
+        if (!response.ok) {
+            throw new Error(payload.message || "QRIS belum tersedia.");
+        }
+
+        const payment = payload.payment || {};
+        const restored = {
+            ...saved,
+            id: saved.id,
+            price: Number(saved.price) || Number(payment.amount) || 0,
+            payment: saved.payment || "QRIS",
+            paymentInfo: payment,
+            addonItems: Array.isArray(saved.addonItems) ? saved.addonItems : [],
+            notes: saved.notes || ""
+        };
+
+        confirmedBooking = restored;
+        currentStep = 4;
+        renderStep();
+        showStep5BookingResult(restored);
+        paymentRadios.forEach(radio => {
+            radio.disabled = true;
+        });
+    } catch (error) {
+        console.warn("QRIS belum dapat dipulihkan:", error.message);
+    }
+}
+
+const LEAVE_PAYMENT_CONFIRMATION =
+    "Pembayaran QRIS belum selesai. Tetap tinggalkan halaman?";
+
+window.addEventListener("beforeunload", event => {
+    if (!paymentGuardShouldBlock()) return;
+
+    event.preventDefault();
+    event.returnValue = "";
+});
+
+document.addEventListener(
+    "click",
+    event => {
+        if (!paymentGuardShouldBlock()) return;
+
+        const link = event.target.closest
+            ? event.target.closest("a[href]")
+            : null;
+
+        if (!link) return;
+        if (link.target && link.target !== "_self") return;
+
+        const href = link.getAttribute("href") || "";
+
+        if (!href || href.charAt(0) === "#") return;
+
+        const url = new URL(link.href, window.location.href);
+
+        if (url.origin !== window.location.origin) return;
+        if (
+            url.pathname === window.location.pathname &&
+            url.search === window.location.search
+        ) {
+            return;
+        }
+
+        if (!window.confirm(LEAVE_PAYMENT_CONFIRMATION)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    },
+    true
+);
 
 // Enter pada form mengikuti proses konfirmasi yang sama.
 document.getElementById("bookingForm").addEventListener("submit", event => {
