@@ -116,10 +116,11 @@ Sudah terhubung ke database:
 - penugasan worker oleh admin, disusul konfirmasi oleh worker
 - perubahan status booking oleh admin
 - pengecekan status booking customer lewat API
+- QRIS dinamis (Tahap 1 / mock): QR dibuat setelah booking, nominal mengikuti `total_price` dari backend, customer bisa cek status, admin melihat data pembayaran dari API
 
 Masih prototipe / belum terintegrasi penuh:
 
-- verifikasi pembayaran otomatis
+- gateway QRIS asli (Midtrans) dan webhook pembayaran; QR mock belum bisa menerima uang
 - dashboard laporan dan pengaturan
 - jadwal dan riwayat worker
 - pengiriman WhatsApp otomatis ke worker (link `wa.me` tersedia setelah penugasan)

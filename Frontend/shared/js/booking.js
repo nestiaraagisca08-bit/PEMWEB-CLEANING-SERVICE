@@ -1092,6 +1092,37 @@ if (!selectedPayment) {
                 booking.price = Number(result.booking.total_price);
                 booking.subtotal = Number(result.booking.total_price);
             }
+
+            // QRIS dinamis dibuat setelah booking ada, supaya nominal dan
+            // referensinya bisa dicocokkan dengan pembayaran masuk.
+            if (/qris/i.test(booking.payment || "")) {
+                try {
+                    const qrResponse = await fetch(
+                        window.API_URL + "/api/payments/create",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Authorization": `Bearer ${token}`
+                            },
+                            body: JSON.stringify({ booking_id: booking.id })
+                        }
+                    );
+
+                    const qrResult = await qrResponse.json();
+
+                    if (!qrResponse.ok) {
+                        throw new Error(
+                            qrResult.message || "QRIS gagal dibuat."
+                        );
+                    }
+
+                    booking.paymentInfo = qrResult.payment;
+                } catch (qrError) {
+                    booking.paymentError =
+                        qrError.message || "QRIS gagal dibuat.";
+                }
+            }
             
             showBookingConfirmation(booking);
         
@@ -1665,6 +1696,7 @@ set(
 
 const paymentMethod = booking.payment || "";
 const isCod = /COD|tunai|bayar di tempat/i.test(paymentMethod);
+const isQris = /qris/i.test(paymentMethod);
 
 set(
     "bcPaymentBadge",
@@ -1692,6 +1724,87 @@ set(
         : "Ikuti instruksi pembayaran " + paymentMethod +
           " dari tim GriyaResik. Pembayaran belum diverifikasi."
 );
+
+// Tampilkan QRIS dinamis hanya untuk booking QRIS.
+const qrPanel = document.getElementById("bcQrPanel");
+
+if (qrPanel) {
+    qrPanel.hidden = !isQris;
+
+    if (isQris) {
+        const info = booking.paymentInfo || {};
+        const image = document.getElementById("bcQrImage");
+
+        if (image) {
+            if (info.qr_url) image.src = info.qr_url;
+            else image.removeAttribute("src");
+        }
+
+        const paid =
+            String(info.status || "").trim().toLowerCase() === "paid";
+
+        set("bcQrAmount", money(booking.price));
+        set("bcQrStatus", paid ? "Lunas" : "Menunggu Pembayaran");
+        set(
+            "bcQrFeedback",
+            booking.paymentError || (info.qr_url ? "" : "QRIS belum tersedia.")
+        );
+
+        const checkButton = document.getElementById("bcCheckPayment");
+
+        if (checkButton) {
+            checkButton.onclick = async () => {
+                const feedback = document.getElementById("bcQrFeedback");
+                set("bcQrFeedback", "Mengecek status pembayaran...");
+
+                try {
+                    const token = sessionStorage.getItem("token");
+
+                    const response = await fetch(
+                        window.API_URL +
+                            "/api/payments/status/" +
+                            encodeURIComponent(booking.id),
+                        {
+                            headers: {
+                                Authorization: `Bearer ${token}`
+                            }
+                        }
+                    );
+
+                    const payload = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(
+                            payload.message || "Status gagal diambil."
+                        );
+                    }
+
+                    const payment = payload.payment || {};
+                    const nowPaid =
+                        String(payment.status || "")
+                            .trim()
+                            .toLowerCase() === "paid";
+
+                    set(
+                        "bcQrStatus",
+                        nowPaid ? "Lunas" : "Menunggu Pembayaran"
+                    );
+                    set(
+                        "bcQrFeedback",
+                        nowPaid
+                            ? "Pembayaran sudah diterima."
+                            : "Pembayaran belum terdeteksi."
+                    );
+                } catch (error) {
+                    set(
+                        "bcQrFeedback",
+                        error.message || "Gagal mengecek status pembayaran."
+                    );
+                }
+            };
+        }
+    }
+}
 
 // Status menggunakan halaman pemesanan yang sudah ada.
 document.getElementById("bcTrack").href =

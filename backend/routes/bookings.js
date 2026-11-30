@@ -410,11 +410,17 @@ function buildBookingQuery(whereClause) {
             sp.package_name,
             w.name AS worker_name,
             w.phone AS worker_phone,
+            p.id AS payment_id,
             p.payment_method,
             p.payment_status,
             p.amount AS payment_amount,
             p.paid_at,
             p."proof image" AS proof_image,
+            p.provider,
+            p.provider_reference,
+            p.qr_payload,
+            p.qr_url,
+            p.transaction_id,
             COALESCE(addon_data.items, '[]'::json) AS addons
         FROM public.bookings b
         LEFT JOIN public.users u ON u.id = b.user_id

@@ -64,6 +64,7 @@ app.use(express.static(frontendRoot));
 // jadi router dipasang di root tanpa prefix tambahan.
 app.use(require("./routes/system"));
 app.use(require("./routes/bookings"));
+app.use(require("./routes/payments"));
 app.use(require("./routes/auth"));
 app.use(require("./routes/admin/customers"));
 app.use(require("./routes/admin/workers"));

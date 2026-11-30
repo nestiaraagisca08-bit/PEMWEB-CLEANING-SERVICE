@@ -1,8 +1,6 @@
 // ================= DATA PEMBAYARAN =================
 
-// Array sengaja dikosongkan.
-// Data akan diisi setelah halaman terhubung dengan database.
-
+// Data diambil dari API admin. Tidak ada data contoh lagi.
 const payments = [];
 
 
@@ -57,7 +55,26 @@ if (!userData) {
 }
 
 
-// ================= FORMAT RUPIAH =================
+// ================= HELPER =================
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function authHeaders(withJson = false) {
+    const headers = {
+        Authorization: `Bearer ${sessionStorage.getItem("token") || ""}`
+    };
+
+    if (withJson) headers["Content-Type"] = "application/json";
+
+    return headers;
+}
 
 function formatRupiah(amount) {
 
@@ -65,18 +82,17 @@ function formatRupiah(amount) {
         style: "currency",
         currency: "IDR",
         maximumFractionDigits: 0
-    }).format(amount);
+    }).format(Number(amount) || 0);
 
 }
-
-
-// ================= FORMAT TANGGAL =================
 
 function formatDate(date) {
 
     if (!date) return "-";
 
-    return new Date(date + "T00:00:00").toLocaleDateString("id-ID", {
+    const value = String(date).slice(0, 10);
+
+    return new Date(value + "T00:00:00").toLocaleDateString("id-ID", {
         day: "2-digit",
         month: "long",
         year: "numeric"
@@ -84,8 +100,21 @@ function formatDate(date) {
 
 }
 
+function statusLabel(status) {
+    const value = String(status || "").trim().toLowerCase();
 
-// ================= STATUS =================
+    if (["paid", "success", "successful", "completed", "lunas"].includes(value)) {
+        return "Berhasil";
+    }
+
+    if (["rejected", "ditolak"].includes(value)) return "Ditolak";
+    if (["refunded", "dikembalikan"].includes(value)) return "Dikembalikan";
+    if (["pending", "menunggu pembayaran"].includes(value)) {
+        return "Menunggu Pembayaran";
+    }
+
+    return String(status || "Menunggu Pembayaran");
+}
 
 function getStatusClass(status) {
 
@@ -107,6 +136,77 @@ function getStatusClass(status) {
 
     }
 
+}
+
+function mapPayment(row) {
+    const rawStatus = String(row.payment_status || "").trim().toLowerCase();
+    const method =
+        /qris/i.test(row.payment_method || "")
+            ? "QRIS"
+            : "Transfer Bank";
+
+    return {
+        id: String(row.payment_id),
+        bookingId: Number(row.booking_id),
+        orderId: `#${row.booking_id}`,
+        customer: String(row.customer_name || "Customer"),
+        email: String(row.customer_email || "-"),
+        phone: String(row.customer_phone || "-"),
+        service: String(row.service_name || "-"),
+        method,
+        date: String(row.booking_date || "").slice(0, 10),
+        amount: Number(row.amount || 0),
+        status: statusLabel(rawStatus),
+        rawStatus,
+        proof: row.proof_image
+            ? `${window.API_URL}/uploads/${encodeURIComponent(row.proof_image)}`
+            : null,
+        transactionId: String(row.transaction_id || "-"),
+        reference: String(row.provider_reference || "-"),
+        provider: String(row.provider || "-")
+    };
+}
+
+
+// ================= AMBIL DATA DARI API =================
+
+async function fetchPayments() {
+    if (!sessionStorage.getItem("token")) {
+        paymentTableBody.innerHTML = `
+            <tr>
+                <td colspan="8" class="message-row">
+                    Silakan login sebagai admin terlebih dahulu.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            window.API_URL + "/api/admin/payments",
+            { headers: authHeaders() }
+        );
+
+        const payload = await response.json();
+
+        if (!response.ok) {
+            throw new Error(payload.message || "Gagal memuat pembayaran.");
+        }
+
+        payments.length = 0;
+        (payload.payments || []).forEach(row => payments.push(mapPayment(row)));
+
+        renderPayments();
+    } catch (error) {
+        paymentTableBody.innerHTML = `
+            <tr>
+                <td colspan="8" class="message-row">
+                    ${escapeHtml(error.message || "Gagal memuat data pembayaran.")}
+                </td>
+            </tr>
+        `;
+    }
 }
 
 
@@ -150,40 +250,27 @@ function renderPayments() {
 
     const selectedDate = dateFilter.value;
 
-
     const filteredPayments = payments.filter(item => {
 
         const searchMatch =
-
             item.id.toLowerCase().includes(keyword) ||
-
             item.orderId.toLowerCase().includes(keyword) ||
-
             item.customer.toLowerCase().includes(keyword);
-
 
         const statusMatch =
             !selectedStatus || item.status === selectedStatus;
 
-
         const methodMatch =
             !selectedMethod || item.method === selectedMethod;
-
 
         const dateMatch =
             !selectedDate || item.date === selectedDate;
 
-
-        return searchMatch &&
-            statusMatch &&
-            methodMatch &&
-            dateMatch;
+        return searchMatch && statusMatch && methodMatch && dateMatch;
 
     });
 
-
     paymentTableBody.innerHTML = "";
-
 
     if (filteredPayments.length === 0) {
 
@@ -202,7 +289,7 @@ function renderPayments() {
                         <p>
                             Belum terdapat data pembayaran.
                             Transaksi akan ditampilkan setelah
-                            customer melakukan pembayaran.
+                            customer melakukan booking.
                         </p>
 
                     </div>
@@ -219,18 +306,16 @@ function renderPayments() {
 
     }
 
-
     filteredPayments.forEach(item => {
 
-        const initial = item.customer.charAt(0).toUpperCase();
+        const initial = escapeHtml(item.customer.charAt(0).toUpperCase());
 
         const row = document.createElement("tr");
-
 
         row.innerHTML = `
 
             <td>
-                <span class="order-id">${item.id}</span>
+                <span class="order-id">#${escapeHtml(item.id)}</span>
             </td>
 
             <td>
@@ -242,11 +327,11 @@ function renderPayments() {
                     <div>
 
                         <span class="customer-name">
-                            ${item.customer}
+                            ${escapeHtml(item.customer)}
                         </span>
 
                         <span class="customer-phone">
-                            ${item.phone}
+                            ${escapeHtml(item.phone)}
                         </span>
 
                     </div>
@@ -256,27 +341,27 @@ function renderPayments() {
             </td>
 
             <td>
-                <span class="order-id">${item.orderId}</span>
+                <span class="order-id">${escapeHtml(item.orderId)}</span>
             </td>
 
             <td>
-                <span class="payment-method">${item.method}</span>
+                <span class="payment-method">${escapeHtml(item.method)}</span>
             </td>
 
             <td>
-                ${formatDate(item.date)}
+                ${escapeHtml(formatDate(item.date))}
             </td>
 
             <td>
                 <span class="total-price">
-                    ${formatRupiah(item.amount)}
+                    ${escapeHtml(formatRupiah(item.amount))}
                 </span>
             </td>
 
             <td>
 
                 <span class="status ${getStatusClass(item.status)}">
-                    ${item.status}
+                    ${escapeHtml(item.status)}
                 </span>
 
             </td>
@@ -285,7 +370,7 @@ function renderPayments() {
 
                 <button
                     class="btn-detail"
-                    data-id="${item.id}"
+                    data-id="${escapeHtml(item.id)}"
                     type="button"
                 >
                     Detail
@@ -295,11 +380,9 @@ function renderPayments() {
 
         `;
 
-
         paymentTableBody.appendChild(row);
 
     });
-
 
     updateSummary();
 
@@ -314,65 +397,71 @@ function showDetail(id) {
 
     if (!item) return;
 
-
     detailContent.innerHTML = `
 
         <div class="detail-row">
             <span>ID Pembayaran</span>
-            <span>${item.id}</span>
+            <span>#${escapeHtml(item.id)}</span>
         </div>
 
         <div class="detail-row">
             <span>ID Pemesanan</span>
-            <span>${item.orderId}</span>
+            <span>${escapeHtml(item.orderId)}</span>
         </div>
 
         <div class="detail-row">
             <span>Nama Customer</span>
-            <span>${item.customer}</span>
+            <span>${escapeHtml(item.customer)}</span>
         </div>
 
         <div class="detail-row">
             <span>Email</span>
-            <span>${item.email}</span>
+            <span>${escapeHtml(item.email)}</span>
         </div>
 
         <div class="detail-row">
             <span>Nomor Telepon</span>
-            <span>${item.phone}</span>
+            <span>${escapeHtml(item.phone)}</span>
         </div>
 
         <div class="detail-row">
             <span>Jenis Layanan</span>
-            <span>${item.service}</span>
+            <span>${escapeHtml(item.service)}</span>
         </div>
 
         <div class="detail-row">
             <span>Metode Pembayaran</span>
-            <span>${item.method}</span>
+            <span>${escapeHtml(item.method)}</span>
+        </div>
+
+        <div class="detail-row">
+            <span>Referensi Pembayaran</span>
+            <span>${escapeHtml(item.reference)}</span>
+        </div>
+
+        <div class="detail-row">
+            <span>ID Transaksi</span>
+            <span>${escapeHtml(item.transactionId)}</span>
         </div>
 
         <div class="detail-row">
             <span>Tanggal Transaksi</span>
-            <span>${formatDate(item.date)}</span>
+            <span>${escapeHtml(formatDate(item.date))}</span>
         </div>
 
         <div class="detail-row">
             <span>Total Pembayaran</span>
-            <span>${formatRupiah(item.amount)}</span>
+            <span>${escapeHtml(formatRupiah(item.amount))}</span>
         </div>
 
         <div class="detail-row">
             <span>Status</span>
             <span class="status ${getStatusClass(item.status)}">
-                ${item.status}
+                ${escapeHtml(item.status)}
             </span>
         </div>
 
     `;
-
-
-    // TAMPILKAN BUKTI PEMBAYARAN
 
     if (item.proof) {
 
@@ -395,9 +484,6 @@ function showDetail(id) {
 
     }
 
-
-    // TOMBOL MODAL
-
     modalActions.innerHTML = `
 
         <button class="btn-close" id="closeDetailBtn" type="button">
@@ -406,10 +492,28 @@ function showDetail(id) {
 
     `;
 
+    if (
+        item.method === "QRIS" &&
+        item.rawStatus !== "paid"
+    ) {
+
+        modalActions.innerHTML += `
+
+            <button
+                class="btn-approve"
+                id="simulatePaymentBtn"
+                type="button"
+            >
+                Simulasikan Lunas
+            </button>
+
+        `;
+
+    }
 
     if (
         item.method === "Transfer Bank" &&
-        item.status === "Menunggu Verifikasi"
+        item.rawStatus === "pending"
     ) {
 
         modalActions.innerHTML += `
@@ -434,65 +538,123 @@ function showDetail(id) {
 
     }
 
-
     detailModal.classList.add("show");
-
 
     document.getElementById("closeDetailBtn")
         .addEventListener("click", closeDetailModal);
 
-
     const approveButton = document.getElementById("approvePaymentBtn");
 
     if (approveButton) {
-
-        approveButton.addEventListener("click", function() {
-
-            updatePaymentStatus(id, "Berhasil");
-
+        approveButton.addEventListener("click", function () {
+            updatePaymentStatus(id, "paid", "Berhasil");
         });
-
     }
-
 
     const rejectButton = document.getElementById("rejectPaymentBtn");
 
     if (rejectButton) {
-
-        rejectButton.addEventListener("click", function() {
-
-            updatePaymentStatus(id, "Ditolak");
-
+        rejectButton.addEventListener("click", function () {
+            updatePaymentStatus(id, "rejected", "Ditolak");
         });
+    }
 
+    const simulateButton = document.getElementById("simulatePaymentBtn");
+
+    if (simulateButton) {
+        simulateButton.addEventListener("click", function () {
+            simulatePayment(id);
+        });
     }
 
 }
 
 
-// ================= VERIFIKASI PEMBAYARAN =================
+// ================= UBAH STATUS PEMBAYARAN =================
 
-function updatePaymentStatus(id, status) {
-
-    const item = payments.find(payment => payment.id === id);
-
-    if (!item) return;
-
+async function updatePaymentStatus(id, apiStatus, label) {
 
     const confirmation = confirm(
-        `Apakah kamu yakin ingin mengubah status pembayaran menjadi ${status}?`
+        `Apakah kamu yakin ingin mengubah status pembayaran menjadi ${label}?`
     );
 
     if (!confirmation) return;
 
+    try {
+        const response = await fetch(
+            window.API_URL +
+                `/api/admin/payments/${encodeURIComponent(id)}/status`,
+            {
+                method: "PATCH",
+                headers: authHeaders(true),
+                body: JSON.stringify({ status: apiStatus })
+            }
+        );
 
-    item.status = status;
+        const payload = await response.json();
 
-    closeDetailModal();
+        if (!response.ok) {
+            throw new Error(payload.message || "Status gagal diperbarui.");
+        }
 
-    renderPayments();
+        const item = payments.find(payment => payment.id === id);
 
-    alert("Status pembayaran berhasil diperbarui.");
+        if (item) {
+            item.rawStatus = apiStatus;
+            item.status = label;
+        }
+
+        closeDetailModal();
+        renderPayments();
+        alert("Status pembayaran berhasil diperbarui.");
+    } catch (error) {
+        alert(error.message || "Status pembayaran gagal diperbarui.");
+    }
+
+}
+
+
+// ================= SIMULASI PEMBAYARAN QRIS =================
+
+async function simulatePayment(id) {
+
+    const confirmation = confirm(
+        "Simulasikan pembayaran QRIS ini sebagai lunas untuk uji alur?"
+    );
+
+    if (!confirmation) return;
+
+    try {
+        const response = await fetch(
+            window.API_URL + "/api/payments/simulate-paid",
+            {
+                method: "POST",
+                headers: authHeaders(true),
+                body: JSON.stringify({ payment_id: Number(id) })
+            }
+        );
+
+        const payload = await response.json();
+
+        if (!response.ok) {
+            throw new Error(payload.message || "Simulasi gagal.");
+        }
+
+        const item = payments.find(payment => payment.id === id);
+
+        if (item) {
+            item.rawStatus = "paid";
+            item.status = "Berhasil";
+            item.transactionId =
+                payload.payment?.transaction_id || item.transactionId;
+        }
+
+        closeDetailModal();
+        renderPayments();
+        alert("Pembayaran disimulasikan lunas. Customer akan melihat status Lunas.");
+    } catch (error) {
+        alert(error.message || "Simulasi pembayaran gagal.");
+    }
 
 }
 
@@ -500,9 +662,7 @@ function updatePaymentStatus(id, status) {
 // ================= TUTUP MODAL =================
 
 function closeDetailModal() {
-
     detailModal.classList.remove("show");
-
 }
 
 
@@ -511,8 +671,7 @@ function closeDetailModal() {
 document.getElementById("closeModal")
     .addEventListener("click", closeDetailModal);
 
-
-detailModal.addEventListener("click", function(event) {
+detailModal.addEventListener("click", function (event) {
 
     if (event.target === detailModal) {
 
@@ -525,7 +684,7 @@ detailModal.addEventListener("click", function(event) {
 
 // ================= EVENT DETAIL =================
 
-paymentTableBody.addEventListener("click", function(event) {
+paymentTableBody.addEventListener("click", function (event) {
 
     const button = event.target.closest(".btn-detail");
 
@@ -550,11 +709,7 @@ dateFilter.addEventListener("change", renderPayments);
 // ================= REFRESH =================
 
 document.getElementById("refreshBtn")
-    .addEventListener("click", function() {
-
-        renderPayments();
-
-    });
+    .addEventListener("click", fetchPayments);
 
 
 // ================= MOBILE SIDEBAR =================
@@ -593,6 +748,7 @@ document.getElementById("logoutBtn")
 
     });
 
+
 // ================= INITIAL =================
 
-renderPayments();
+fetchPayments();

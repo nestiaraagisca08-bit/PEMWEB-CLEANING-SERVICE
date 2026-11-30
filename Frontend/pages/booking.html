@@ -3973,6 +3973,86 @@ button, input, select, textarea {
     white-space: normal;
 }
 
+.bc .bc-payment-qr {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--white);
+    text-align: center;
+}
+
+.bc .bc-payment-qr[hidden] {
+    display: none;
+}
+
+.bc .bc-qr-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+}
+
+.bc .bc-qr-heading h3 {
+    margin: 0;
+    color: var(--green);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.bc .bc-qr-heading span {
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.bc .bc-payment-qr img {
+    width: 150px;
+    height: 150px;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--white);
+}
+
+.bc .bc-payment-qr strong {
+    color: var(--green);
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.bc .bc-payment-qr small {
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+.bc .bc-payment-qr button {
+    width: 100%;
+    min-height: 32px;
+    padding: 7px 10px;
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    background: var(--green-light);
+    color: var(--green);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.bc .bc-payment-qr p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.4;
+}
+
 .bc .bc-bill-actions {
     display: grid;
     gap: 9px;
@@ -7038,6 +7118,23 @@ textarea,
                 <h3 id="bcPayment"></h3>
                 <p id="bcPaymentDescription"></p>
             </div>
+        </div>
+
+        <div class="bc-payment-qr" id="bcQrPanel" hidden>
+            <div class="bc-qr-heading">
+                <h3>QRIS Pembayaran</h3>
+                <span id="bcQrStatus">Menunggu Pembayaran</span>
+            </div>
+
+            <img id="bcQrImage" alt="QRIS Pembayaran GriyaResik">
+
+            <strong id="bcQrAmount">Rp 0</strong>
+
+            <button type="button" id="bcCheckPayment">
+                Cek Status Pembayaran
+            </button>
+
+            <p id="bcQrFeedback" role="status" aria-live="polite"></p>
         </div>
 
         <div class="bc-bill-actions">

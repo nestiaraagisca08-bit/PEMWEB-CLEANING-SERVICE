@@ -765,6 +765,77 @@
     line-height: 1.5;
 }
 
+/* QRIS PEMBAYARAN */
+.payment-qr-panel {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #E8DFD8;
+    border-radius: 12px;
+    background: #FFFFFF;
+    text-align: center;
+}
+
+.payment-qr-panel[hidden] {
+    display: none;
+}
+
+.payment-qr-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 12px;
+}
+
+.payment-qr-heading h3 {
+    margin: 0;
+    color: var(--green);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.payment-qr-heading span {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.payment-qr-panel img {
+    width: 180px;
+    height: 180px;
+    object-fit: contain;
+    border: 1px solid #E8DFD8;
+    border-radius: 10px;
+    background: #FFFFFF;
+}
+
+.payment-qr-panel > strong {
+    color: var(--green);
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.payment-qr-panel > small {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.payment-qr-panel .button {
+    width: 100%;
+}
+
+.payment-qr-panel > p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 @media (max-width: 560px) {
     .booking-side #billTotal {
         font-size: 23px;
@@ -1501,6 +1572,23 @@
 >Lihat / Cetak Bukti Reservasi</button>
 
 <p id="paymentNotice" hidden></p>
+
+<div class="payment-qr-panel" id="paymentQrPanel" hidden>
+    <div class="payment-qr-heading">
+        <h3>QRIS Pembayaran</h3>
+        <span id="paymentQrStatus">Menunggu Pembayaran</span>
+    </div>
+
+    <img id="paymentQrImage" alt="QRIS Pembayaran GriyaResik">
+
+    <strong id="paymentQrAmount">Rp 0</strong>
+
+    <button type="button" class="button" id="paymentQrCheck">
+        Cek Status Pembayaran
+    </button>
+
+    <p id="paymentQrFeedback" role="status" aria-live="polite"></p>
+</div>
     </section>
 
     <!-- PUSAT BANTUAN -->
