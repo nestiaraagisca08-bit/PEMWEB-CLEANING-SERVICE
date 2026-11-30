@@ -7,7 +7,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Inter:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link
     rel="stylesheet"
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
@@ -16,6 +16,7 @@
     <script src="../js/api.js"></script>
     <script src="../js/reservation-code.js"></script>
     <script src="../js/receipt.js"></script>
+    <script src="../js/account-navbar.js" defer></script>
     <script src="../js/my-bookings 1.js" defer></script>
 
     <style>
@@ -52,30 +53,114 @@
             stroke-linejoin: round;
         }
 
-        /* HEADER */
-        .header { position: sticky; top: 0; z-index: 1000; padding: 8px 0; background: var(--pink); }
-        .nav {
+        /* HEADER - SAMA DENGAN BERANDA (DESKTOP) */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            width: 100%;
+            background: var(--pink);
+            padding-top: 8px;
+            padding-bottom: 8px;
+        }
+
+        .navbar {
+            max-width: 1100px;
+            min-height: 65px;
+            margin: 0 auto;
+            padding: 0 25px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 20px;
-            width: 100%;
-            max-width: 1100px;
-            min-height: 65px;
-            margin: auto;
-            padding: 0 25px;
-            font-family: Inter, Arial, sans-serif;
         }
-        .brand { display: flex; align-items: center; flex-shrink: 0; gap: 7px; }
-        .brand img { width: 38px; height: 38px; object-fit: contain; }
-        .brand-text { font: 800 22px/1.5 "Baloo 2", sans-serif; white-space: nowrap; }
-        .brand-griya { color: #292929; }
-        .brand-resik { color: #789477; }
-        .nav-menu { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 25px; background: rgb(255 255 255 / 55%); }
-        .nav-menu a { display: block; padding: 8px 18px; border-radius: 25px; color: #344054; font-size: 13px; line-height: normal; white-space: nowrap; }
-        .nav-menu .active { color: white; background: var(--green); }
-        .account { display: flex; align-items: center; gap: 5px; padding: 8px 13px; border: 1px solid var(--border); border-radius: 20px; background: white; font-size: 11px; font-weight: 700; white-space: nowrap; }
-        .account .icon { width: 13px; height: 13px; }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 45px;
+            flex-shrink: 0;
+            text-decoration: none;
+        }
+
+        .logo img {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            display: block;
+            flex-shrink: 0;
+        }
+
+        .logo-text {
+            display: flex;
+            align-items: center;
+            height: 45px;
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 22px;
+            font-weight: 800;
+            line-height: 45px;
+            margin: 0;
+            padding: 0;
+            white-space: nowrap;
+        }
+
+        .logo-griya { color: #292929; }
+        .logo-resik { color: #789477; }
+
+        .nav-menu {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin: 0;
+            padding: 4px;
+            list-style: none;
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: 25px;
+        }
+
+        .nav-menu a {
+            display: block;
+            padding: 8px 18px;
+            border-radius: 25px;
+            font-family: 'Inter', Arial, sans-serif;
+            font-size: 13px;
+            line-height: normal;
+            color: #344054;
+            white-space: nowrap;
+            text-decoration: none;
+            transition: all 0.3s ease;
+        }
+
+        .nav-menu a:hover { background: #e4eee4; }
+
+        .nav-menu a.active {
+            background: #193e2f;
+            color: #ffffff;
+        }
+
+        .btn-login {
+            padding: 8px 13px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            border: 1px solid #dfe5dc;
+            border-radius: 20px;
+            background: #fff;
+            color: var(--green);
+            font-family: 'Inter', Arial, sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .account-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
 
         /* UMUM */
         .container{width:calc(100% - 64px);max-width:1200px;margin:26px auto 40px}
@@ -1165,7 +1250,7 @@
         }
 
         @media (max-width: 850px) {
-            .nav { flex-wrap: wrap; gap: 10px; }
+            .navbar { flex-wrap: wrap; gap: 10px; }
             .nav-menu { order: 3; width: 100%; justify-content: center; overflow-x: auto; }
             .nav-menu a { padding: 8px 12px; font-size: 12px; }
             .columns { grid-template-columns: 1fr; }
@@ -1189,12 +1274,12 @@
         }
 
         @media (max-width: 560px) {
-            .nav {
+            .navbar {
                 padding: 10px 14px;
             }
-            .brand img { width: 34px; height: 34px; }
-            .brand-text { font-size: 20px; }
-            .account { padding: 7px 9px; font-size: 10px; }
+            .logo img { width: 34px; height: 34px; }
+            .logo-text { font-size: 20px; }
+            .btn-login { padding: 7px 9px; font-size: 10px; }
             .nav-menu a { padding: 8px 9px; font-size: 11px; }
             .order-title h2 { font-size: 24px; }
             .overview-item strong { font-size: 12px; }
@@ -1278,27 +1363,28 @@
     </svg>
 
     <header class="header">
-        <nav class="nav" aria-label="Navigasi utama">
-            <a class="brand" href="Beranda after login.html">
+        <nav class="navbar">
+            <a href="Beranda after login.html" class="logo">
                 <img src="../images/Logo griya Resik.png" alt="Logo GriyaResik">
-                <span class="brand-text">
-                    <span class="brand-griya">Griya</span><span class="brand-resik">Resik</span>
+                <span class="logo-text">
+                    <span class="logo-griya">Griya</span><span class="logo-resik">Resik</span>
                 </span>
             </a>
 
-            <div class="nav-menu">
-                <a href="Beranda after login.html">Beranda</a>
-                <a href="Layanan.html">Layanan</a>
-                <a href="booking.html">Booking</a>
-                <a href="my-bookings%201.html" class="active" aria-current="page">
-                    Status Pemesanan
+            <ul class="nav-menu">
+                <li><a href="Beranda after login.html">Beranda</a></li>
+                <li><a href="Layanan.html">Layanan</a></li>
+                <li><a href="booking.html">Booking</a></li>
+                <li><a href="my-bookings%201.html" class="active" aria-current="page">Status Pemesanan</a></li>
+            </ul>
+
+            <div class="account-actions">
+                <a href="profile.html?from=my-bookings%201.html"
+                   class="btn-login"
+                   id="accountLink">
+                    <span id="userName" data-account-name>Akun Saya</span>
                 </a>
             </div>
-
-            <a href="profile.html" class="account">
-                <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
-                Pengaturan Akun
-            </a>
         </nav>
     </header>
 

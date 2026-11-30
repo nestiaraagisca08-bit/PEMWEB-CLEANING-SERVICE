@@ -57,15 +57,16 @@ button, input, select, textarea {
     position: sticky;
     top: 0;
     z-index: 1000;
+    width: 100%;
     background: var(--pink);
-    padding: 8px 0;
+    padding-top: 8px;
+    padding-bottom: 8px;
 }
 
 .navbar {
-    width: 100%;
     max-width: 1100px;
     min-height: 65px;
-    margin: auto;
+    margin: 0 auto;
     padding: 0 25px;
     display: flex;
     align-items: center;
@@ -125,43 +126,36 @@ button, input, select, textarea {
     display: block;
     padding: 8px 18px;
     border-radius: 25px;
-    font-family: 'Inter', Arial, sans-serif;
     font-size: 13px;
-    font-weight: 400;
     line-height: normal;
-    box-sizing: border-box;
     color: #344054;
     white-space: nowrap;
     text-decoration: none;
+    transition: all 0.3s ease;
+}
+
+.nav-menu a:hover {
+    background: #e4eee4;
 }
 
 .nav-menu a.active {
     background: #193e2f;
     color: #ffffff;
-    font-weight: 400;
 }
 
-.nav-menu a:not(.active) {
-    background: transparent;
-}
-
-.nav-menu a:not(.active):hover {
-    background: #e8eee5;
-}
-
-.navbar .account-actions {
+.account-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-.navbar .btn-login {
+.btn-login {
+    padding: 8px 13px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 8px 13px;
     border: 1px solid #dfe5dc;
     border-radius: 20px;
     background: #fff;
@@ -169,7 +163,10 @@ button, input, select, textarea {
     font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
-    text-decoration: none;
+}
+
+.user-icon {
+    font-size: 15px;
 }
 
 /* KONTEN BOOKING */
