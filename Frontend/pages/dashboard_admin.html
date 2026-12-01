@@ -402,6 +402,12 @@
             font-weight: 700;
         }
 
+        .panel-links {
+            display: flex;
+            gap: 14px;
+            align-items: center;
+        }
+
         /* TABLE */
 
         .table-wrap {
@@ -895,9 +901,14 @@
 
                     <h3>Pemesanan Terbaru</h3>
 
-                    <a href="pemesanan.html">
-                        Lihat Semua →
-                    </a>
+                    <div class="panel-links">
+                        <a href="pembayaran.html">
+                            Pembayaran →
+                        </a>
+                        <a href="pemesanan.html">
+                            Lihat Semua →
+                        </a>
+                    </div>
 
                 </div>
 
@@ -1184,6 +1195,23 @@
             return labels[String(status || "").toLowerCase()] || status || "—";
         }
 
+        function paymentLabel(status) {
+            const value = String(status || "").trim().toLowerCase();
+
+            if (
+                ["paid", "success", "successful", "completed", "lunas"]
+                    .includes(value)
+            ) {
+                return "Lunas";
+            }
+
+            if (value === "expired") return "Kedaluwarsa";
+            if (value === "rejected") return "Ditolak";
+            if (value === "refunded") return "Dikembalikan";
+
+            return "Belum dibayar";
+        }
+
         function formatDate(value) {
             if (!value) return "—";
 
@@ -1260,10 +1288,18 @@
                 bookings.slice(0, 10).forEach(booking => {
                     const row = document.createElement("tr");
 
+                    const bookingStatus = statusLabel(booking.status);
+                    const bayarStatus = paymentLabel(booking.payment_status);
+
                     addCell(row, `#${booking.id}`);
                     addCell(row, booking.customer_name);
                     addCell(row, formatDate(booking.booking_date));
-                    addCell(row, statusLabel(booking.status));
+                    addCell(
+                        row,
+                        bayarStatus === "Belum dibayar"
+                            ? bookingStatus
+                            : `${bookingStatus} · ${bayarStatus}`
+                    );
                     addCell(row, booking.worker_name || "Belum ditugaskan");
 
                     const actionCell = document.createElement("td");

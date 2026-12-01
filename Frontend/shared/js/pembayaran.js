@@ -141,14 +141,18 @@ function getStatusClass(status) {
 }
 
 function mapPayment(row) {
-    const rawStatus = String(row.payment_status || "").trim().toLowerCase();
-    const method =
-        /qris/i.test(row.payment_method || "")
-            ? "QRIS"
-            : "Transfer Bank";
+    const rawStatus = String(
+        row.status || row.payment_status || ""
+    ).trim().toLowerCase();
+    const rawMethod = String(
+        row.method || row.payment_method || ""
+    ).trim().toLowerCase();
+    const method = /qris/i.test(rawMethod)
+        ? "QRIS"
+        : "Transfer Bank";
 
     return {
-        id: String(row.payment_id),
+        id: String(row.payment_id || row.id),
         bookingId: Number(row.booking_id),
         orderId: `#${row.booking_id}`,
         customer: String(row.customer_name || "Customer"),
@@ -166,7 +170,9 @@ function mapPayment(row) {
             ? `${window.API_URL}/uploads/${encodeURIComponent(row.proof_image)}`
             : null,
         transactionId: String(row.transaction_id || "-"),
-        reference: String(row.provider_reference || "-"),
+        reference: String(
+            row.provider_reference || row.reference || "-"
+        ),
         provider: String(row.provider || "-")
     };
 }
@@ -715,6 +721,14 @@ dateFilter.addEventListener("change", renderPayments);
 
 document.getElementById("refreshBtn")
     .addEventListener("click", fetchPayments);
+
+// Booking baru bisa dibuat di tab lain. Segarkan daftar saat halaman
+// Pembayaran dibuka kembali supaya metodenya tidak tampil lama.
+document.addEventListener("visibilitychange", function () {
+
+    if (!document.hidden) fetchPayments();
+
+});
 
 
 // ================= MOBILE SIDEBAR =================

@@ -1105,7 +1105,9 @@ if (!selectedPayment) {
 
             // QRIS dinamis dibuat setelah booking ada, supaya nominal dan
             // referensinya bisa dicocokkan dengan pembayaran masuk.
-            if (/qris/i.test(booking.payment || "")) {
+            const isQrisBooking = /qris/i.test(booking.payment || "");
+
+            if (isQrisBooking) {
                 try {
                     const qrResponse = await fetch(
                         window.API_URL + "/api/payments/create",
@@ -1132,6 +1134,16 @@ if (!selectedPayment) {
                     booking.paymentError =
                         qrError.message || "QRIS gagal dibuat.";
                 }
+            } else {
+                // Transfer bank tidak memakai VA. Statusnya diverifikasi
+                // manual oleh admin, jadi cukup simpan data pembayaran awal.
+                const initialPayment = result.payment || {};
+
+                booking.paymentInfo = {
+                    id: initialPayment.id || null,
+                    status: initialPayment.payment_status || "pending",
+                    amount: Number(initialPayment.amount) || booking.price
+                };
             }
             
             // Hasil booking tetap ditampilkan di langkah 5, termasuk QRIS.
@@ -1139,12 +1151,12 @@ if (!selectedPayment) {
             showBookingConfirmation(booking, false);
             showStep5BookingResult(booking);
 
-            if (/qris/i.test(booking.payment || "")) {
-                sessionStorage.setItem(
-                    PENDING_BOOKING_KEY,
-                    JSON.stringify(booking)
-                );
-            }
+            // Simpan booking yang masih menunggu bayar supaya status bisa
+            // dipulihkan setelah refresh. QRIS juga memakai ini untuk QR-nya.
+            sessionStorage.setItem(
+                PENDING_BOOKING_KEY,
+                JSON.stringify(booking)
+            );
         
         } catch (error) {
             console.error("Booking error:", error);
@@ -2106,7 +2118,10 @@ function showStep5BookingResult(booking) {
     const receiptButton = document.getElementById("step5Receipt");
 
     if (receiptButton) {
-        receiptButton.onclick = () => printBookingReceipt(booking);
+        // Bukti cetak/PDF baru tersedia setelah pembayaran lunas.
+        receiptButton.hidden = true;
+        receiptButton.style.display = "none";
+        receiptButton.onclick = () => printBookingReceipt(confirmedBooking);
     }
 
     const detailButton = document.getElementById("step5ViewConfirmation");
@@ -2153,6 +2168,16 @@ function setPaymentText(id, value) {
     const element = document.getElementById(id);
 
     if (element) element.textContent = value;
+}
+
+function updateReceiptVisibility(paid) {
+    const receiptButton = document.getElementById("step5Receipt");
+
+    if (!receiptButton) return;
+
+    receiptButton.hidden = !paid;
+    receiptButton.style.display = paid ? "" : "none";
+    receiptButton.disabled = !window.GriyaResikReceipt;
 }
 
 function setPaymentGuard(active) {
@@ -2216,6 +2241,11 @@ function applyPaymentStatus(booking, payment, options = {}) {
     const info = booking.paymentInfo || {};
     const paid = isPaymentPaid(info.status);
     const expired = isPaymentExpired(info);
+    const isQris = /qris/i.test(booking.payment || "");
+
+    // Bukti cetak/PDF dipakai sebagai bukti pembayaran, jadi baru muncul
+    // setelah status lunas. Berlaku untuk QRIS dan transfer bank.
+    updateReceiptVisibility(paid);
 
     setPaymentText(
         "qrisPaymentAmount",
@@ -2230,9 +2260,9 @@ function applyPaymentStatus(booking, payment, options = {}) {
     const image = document.getElementById("qrisPaymentImage");
 
     if (image) {
-        image.hidden = expired;
+        image.hidden = expired || !isQris;
 
-        if (info.qr_url) image.src = info.qr_url;
+        if (isQris && info.qr_url) image.src = info.qr_url;
         else image.removeAttribute("src");
     }
 
@@ -2251,19 +2281,17 @@ function applyPaymentStatus(booking, payment, options = {}) {
 
     const checkButton = document.getElementById("qrisPaymentCheck");
 
-    if (checkButton) checkButton.hidden = paid || expired;
+    if (checkButton) checkButton.hidden = paid || expired || !isQris;
 
-    updateQrTimer(info.expires_at || qrExpiresAt);
+    updateQrTimer(isQris ? (info.expires_at || qrExpiresAt) : null);
 
     if (paid || expired) {
         stopPaymentWatch();
         setPaymentGuard(false);
-
-        if (paid || expired) {
-            sessionStorage.removeItem(PENDING_BOOKING_KEY);
-        }
+        sessionStorage.removeItem(PENDING_BOOKING_KEY);
     } else {
-        setPaymentGuard(true);
+        // Hanya QRIS yang dikunci karena QR bisa hilang saat pindah halaman.
+        setPaymentGuard(isQris);
     }
 }
 
@@ -2348,14 +2376,13 @@ function setupPaymentDisplay(booking) {
 
     if (!qrResult) return;
 
+    // Panel QR hanya untuk QRIS, tetapi status pembayaran tetap dipantau
+    // untuk transfer bank agar tombol bukti muncul setelah admin verifikasi.
     qrResult.hidden = !isQris;
-
-    if (!isQris) return;
-
-    qrExpiresAt = info.expires_at || null;
+    qrExpiresAt = isQris ? (info.expires_at || null) : null;
 
     applyPaymentStatus(booking, info, {
-        message: info.qr_url ? "" : "QRIS belum tersedia."
+        message: isQris && !info.qr_url ? "QRIS belum tersedia." : undefined
     });
 
     const checkButton = document.getElementById("qrisPaymentCheck");
@@ -2368,6 +2395,7 @@ function setupPaymentDisplay(booking) {
 }
 
 async function restorePendingBooking() {
+    // Booking yang menunggu bayar disimpan supaya QR/status bisa dipulihkan.
     const raw = sessionStorage.getItem(PENDING_BOOKING_KEY);
 
     if (!raw) return;
@@ -2395,7 +2423,13 @@ async function restorePendingBooking() {
 
         let payload = await response.json();
 
-        if (!response.ok && response.status === 404) {
+        // QR dibuat ulang hanya untuk QRIS. Transfer bank memakai status
+        // pembayaran yang sudah ada, tanpa membuat VA/QRS baru.
+        if (
+            !response.ok &&
+            response.status === 404 &&
+            /qris/i.test(saved.payment || "")
+        ) {
             response = await fetch(window.API_URL + "/api/payments/create", {
                 method: "POST",
                 headers: {
@@ -2431,7 +2465,7 @@ async function restorePendingBooking() {
             radio.disabled = true;
         });
     } catch (error) {
-        console.warn("QRIS belum dapat dipulihkan:", error.message);
+        console.warn("Pembayaran belum dapat dipulihkan:", error.message);
     }
 }
 

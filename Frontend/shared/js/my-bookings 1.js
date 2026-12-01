@@ -389,7 +389,18 @@
         const button = $("receiptBtn");
         if (!button) return;
 
-        button.disabled = !window.GriyaResikReceipt;
+        // Bukti cetak/PDF hanya tersedia setelah pembayaran lunas.
+        const paid = [
+            "paid",
+            "success",
+            "successful",
+            "completed",
+            "lunas"
+        ].includes(String(booking.paymentStatusRaw || "").trim().toLowerCase());
+
+        button.hidden = !paid;
+        button.style.display = paid ? "" : "none";
+        button.disabled = !paid || !window.GriyaResikReceipt;
         button.onclick = () => {
             if (!window.GriyaResikReceipt) {
                 alert("Modul bukti reservasi belum tersedia.");
@@ -524,9 +535,11 @@
                 return;
             }
 
+            // Backend mengirim booking terbaru lebih dulu (ORDER BY id DESC).
+            // Tanpa ?id=, tampilkan booking terbaru, bukan yang paling lama.
             const booking = bookingId
                 ? bookings.find(item => normalizeId(item.id) === bookingId)
-                : bookings[bookings.length - 1];
+                : bookings[0];
 
             if (!booking) {
                 message.textContent =

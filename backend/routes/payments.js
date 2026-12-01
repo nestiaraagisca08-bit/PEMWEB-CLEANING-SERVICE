@@ -641,8 +641,8 @@ router.patch("/api/admin/payments/:id/status", verifyToken, verifyAdmin, async (
             `
             UPDATE public.payments
             SET
-                payment_status = $2,
-                paid_at = CASE WHEN $2 = 'paid' THEN NOW() ELSE NULL END
+                payment_status = $2::text,
+                paid_at = CASE WHEN $2::text = 'paid' THEN NOW() ELSE NULL END
             WHERE id = $1
             `,
             [paymentId, requested]

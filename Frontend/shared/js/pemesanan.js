@@ -1,7 +1,6 @@
 // ==================================================
-// GRIYARESIK - DATA PEMESANAN
+// GRIYARESIK - DATA PEMESANAN (TERHUBUNG API)
 // ==================================================
-
 
 // ==================================================
 // 1. CEK LOGIN ADMIN
@@ -56,11 +55,9 @@ document.getElementById("logoutBtn")
 
         if (confirmLogout) {
 
-            // Hapus data sesi login
             sessionStorage.removeItem("griyaresikUser");
             sessionStorage.removeItem("token");
 
-            // Kembali ke halaman beranda sebelum login
             window.location.href = "Beranda before login.html";
 
         }
@@ -69,7 +66,7 @@ document.getElementById("logoutBtn")
 
 
 // ==================================================
-// 4. MOBILE SIDEBAR
+// 3. MOBILE SIDEBAR
 // ==================================================
 
 const sidebar = document.getElementById("sidebar");
@@ -82,17 +79,189 @@ document.getElementById("mobileToggle").addEventListener("click", function() {
 
 
 // ==================================================
-// 5. DATA PEMESANAN
+// 4. DATA DARI BACKEND
 // ==================================================
-
-// Data masih kosong karena belum dihubungkan
-// dengan endpoint database.
 
 let bookings = [];
+let workers = [];
+
+const STATUS_OPTIONS = [
+    ["pending", "Menunggu"],
+    ["assigned", "Menunggu Konfirmasi Worker"],
+    ["processing", "Diproses"],
+    ["completed", "Selesai"],
+    ["cancelled", "Dibatalkan"]
+];
+
+async function apiRequest(urlPath, options = {}) {
+
+    const token = sessionStorage.getItem("token");
+
+    if (!token) throw new Error("Silakan login terlebih dahulu.");
+
+    const response = await fetch(window.API_URL + urlPath, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            ...(options.headers || {})
+        }
+    });
+
+    const payload = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(payload.message || "Permintaan gagal.");
+    }
+
+    return payload;
+
+}
+
+function normalizePhone(value) {
+
+    const digits = String(value || "").replace(/\D/g, "");
+
+    if (!digits) return "";
+    if (digits.startsWith("0")) return "62" + digits.slice(1);
+    if (digits.startsWith("62")) return digits;
+    if (digits.startsWith("8")) return "62" + digits;
+
+    return digits;
+
+}
+
+function waLink(phone, bookingId) {
+
+    const normalized = normalizePhone(phone);
+
+    if (!normalized) return "";
+
+    const message =
+        `Halo GriyaResik, saya ingin bertanya tentang pesanan #${bookingId}.`;
+
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+
+}
+
+function mapStatus(status) {
+
+    const raw = String(status || "").trim().toLowerCase();
+
+    if (raw === "pending" || raw === "assigned") {
+        return "Menunggu Konfirmasi";
+    }
+
+    if (raw === "processing") return "Sedang Dikerjakan";
+    if (raw === "completed") return "Selesai";
+    if (raw === "cancelled") return "Dibatalkan";
+
+    return status || "Menunggu Konfirmasi";
+
+}
+
+function mapPaymentStatus(status) {
+
+    const raw = String(status || "").trim().toLowerCase();
+
+    if (
+        ["paid", "success", "successful", "completed", "lunas"]
+            .includes(raw)
+    ) {
+        return "Lunas";
+    }
+
+    if (raw === "expired") return "Kedaluwarsa";
+    if (raw === "rejected") return "Ditolak";
+    if (raw === "refunded") return "Dikembalikan";
+
+    return "Belum dibayar";
+
+}
+
+function mapPaymentMethod(method) {
+
+    const raw = String(method || "").trim().toLowerCase();
+
+    if (raw === "qris") return "QRIS";
+    if (raw === "bank_transfer") return "Transfer Bank BCA";
+
+    return method || "—";
+
+}
+
+function mapBooking(row) {
+
+    const worker = workers.find(item =>
+        Number(item.id) === Number(row.worker_id)
+    );
+
+    return {
+
+        id: String(row.id),
+        customer: row.customer_name || "Customer",
+        phone: normalizePhone(row.customer_phone),
+        email: row.customer_email || "-",
+        service: [
+            row.service_name,
+            row.package_name
+        ].filter(Boolean).join(" — ") || "-",
+        date: String(row.booking_date || "").slice(0, 10),
+        time: String(row.booking_time || "").slice(0, 5),
+        total: Number(row.total_price || 0),
+        status: mapStatus(row.status),
+        rawStatus: String(row.status || "pending").trim().toLowerCase(),
+        paymentStatus: mapPaymentStatus(row.payment_status),
+        paymentMethod: mapPaymentMethod(row.payment_method),
+        workerId: row.worker_id ? Number(row.worker_id) : null,
+        workerName: row.worker_name || worker?.name || "Belum ditugaskan",
+        workerPhone: normalizePhone(row.worker_phone || worker?.phone),
+        address: row.address || "-",
+        notes: row.notes || "-",
+        addons: Array.isArray(row.addons) ? row.addons : [],
+        whatsappUrl: ""
+
+    };
+
+}
+
+async function loadBookings() {
+
+    const tableBody = document.getElementById("bookingTableBody");
+
+    try {
+
+        const [bookingPayload, workerPayload] = await Promise.all([
+            apiRequest("/api/bookings"),
+            apiRequest("/api/admin/workers")
+        ]);
+
+        workers = Array.isArray(workerPayload.workers)
+            ? workerPayload.workers
+            : [];
+
+        bookings = (bookingPayload.bookings || []).map(mapBooking);
+
+        updateStats();
+        renderBookings();
+
+    } catch (error) {
+
+        tableBody.innerHTML = `
+            <tr>
+                <td colspan="7" class="message-row">
+                    ${escapeHTML(error.message || "Data pemesanan gagal dimuat.")}
+                </td>
+            </tr>
+        `;
+
+    }
+
+}
 
 
 // ==================================================
-// 6. FORMAT RUPIAH
+// 5. FORMAT RUPIAH
 // ==================================================
 
 function formatRupiah(value) {
@@ -103,7 +272,7 @@ function formatRupiah(value) {
 
 
 // ==================================================
-// 7. FORMAT TANGGAL
+// 6. FORMAT TANGGAL
 // ==================================================
 
 function formatTanggal(date) {
@@ -128,7 +297,7 @@ function formatTanggal(date) {
 
 
 // ==================================================
-// 8. UPDATE STATISTIK
+// 7. UPDATE STATISTIK
 // ==================================================
 
 function updateStats() {
@@ -166,7 +335,7 @@ function updateStats() {
 
 
 // ==================================================
-// 9. CLASS STATUS
+// 8. CLASS STATUS
 // ==================================================
 
 function getStatusClass(status) {
@@ -194,7 +363,7 @@ function getStatusClass(status) {
 
 
 // ==================================================
-// 10. ESCAPE HTML
+// 9. ESCAPE HTML
 // ==================================================
 
 function escapeHTML(value) {
@@ -217,7 +386,7 @@ function escapeHTML(value) {
 
 
 // ==================================================
-// 11. MENAMPILKAN DATA PEMESANAN
+// 10. MENAMPILKAN DATA PEMESANAN
 // ==================================================
 
 function renderBookings() {
@@ -274,8 +443,6 @@ function renderBookings() {
     tableBody.innerHTML = "";
 
 
-    // JIKA DATA KOSONG
-
     if (filtered.length === 0) {
 
         tableBody.innerHTML = `
@@ -310,13 +477,18 @@ function renderBookings() {
     }
 
 
-    // JIKA DATA TERSEDIA
-
     filtered.forEach(booking => {
 
         const initial = String(booking.customer || "C")
             .charAt(0)
             .toUpperCase();
+
+        const paymentNoteParts = [
+            booking.paymentMethod,
+            booking.paymentStatus
+        ].filter(value => value && value !== "—");
+
+        const paymentNote = `<div style="font-size:11px;margin-top:4px;color:#64846a;">${escapeHTML(paymentNoteParts.join(" · "))}</div>`;
 
         const row = document.createElement("tr");
 
@@ -325,7 +497,7 @@ function renderBookings() {
             <td>
 
                 <span class="order-id">
-                    ${escapeHTML(booking.id)}
+                    #${escapeHTML(booking.id)}
                 </span>
 
             </td>
@@ -385,6 +557,8 @@ function renderBookings() {
                     ${escapeHTML(booking.status)}
                 </span>
 
+                ${paymentNote}
+
             </td>
 
 
@@ -410,8 +584,24 @@ function renderBookings() {
 
 
 // ==================================================
-// 12. DETAIL PEMESANAN
+// 11. DETAIL PEMESANAN
 // ==================================================
+
+function detailRow(label, value) {
+
+    return `
+
+        <div class="detail-row">
+
+            <span>${escapeHTML(label)}</span>
+
+            <span>${value}</span>
+
+        </div>
+
+    `;
+
+}
 
 function showDetail(id) {
 
@@ -426,85 +616,159 @@ function showDetail(id) {
 
     const detailContent = document.getElementById("detailContent");
 
+    const workerOptions = [
 
-    detailContent.innerHTML = `
+        `<option value="">Pilih petugas</option>`,
 
-        <div class="detail-row">
+        ...workers.map(worker => {
 
-            <span>ID Pemesanan</span>
+            const selected =
+                Number(worker.id) === Number(booking.workerId)
+                    ? " selected"
+                    : "";
 
-            <span>${escapeHTML(booking.id)}</span>
+            return `<option value="${escapeHTML(worker.id)}"${selected}>${escapeHTML(worker.name || "-")}</option>`;
 
-        </div>
+        })
 
+    ].join("");
 
-        <div class="detail-row">
+    const statusOptions = STATUS_OPTIONS.map(([value, label]) => {
 
-            <span>Nama Customer</span>
+        const selected =
+            value === booking.rawStatus
+                ? " selected"
+                : "";
 
-            <span>${escapeHTML(booking.customer)}</span>
+        return `<option value="${value}"${selected}>${label}</option>`;
 
-        </div>
+    }).join("");
 
+    const addonText = booking.addons.length
+        ? booking.addons.map(item =>
+            `${escapeHTML(item.name || "-")} × ${Number(item.quantity || 1)}`
+        ).join(", ")
+        : "-";
 
-        <div class="detail-row">
+    const waUrl =
+        booking.whatsappUrl ||
+        waLink(booking.workerPhone, booking.id);
 
-            <span>Nomor Telepon</span>
+    const waRow = waUrl
+        ? detailRow(
+            "WhatsApp Petugas",
+            `<a href="${escapeHTML(waUrl)}" target="_blank" rel="noopener">Buka WhatsApp →</a>`
+        )
+        : "";
 
-            <span>${escapeHTML(booking.phone || "-")}</span>
+    detailContent.innerHTML = [
 
-        </div>
+        detailRow("ID Pemesanan", `#${escapeHTML(booking.id)}`),
+        detailRow("Nama Customer", escapeHTML(booking.customer)),
+        detailRow("Nomor Telepon", escapeHTML(booking.phone || "-")),
+        detailRow("Email", escapeHTML(booking.email)),
+        detailRow("Layanan", escapeHTML(booking.service)),
+        detailRow(
+            "Jadwal",
+            escapeHTML(formatTanggal(booking.date)) +
+                (booking.time ? ` · ${escapeHTML(booking.time)}` : "")
+        ),
+        detailRow("Alamat", escapeHTML(booking.address)),
+        detailRow("Layanan Tambahan", addonText),
+        detailRow("Total Pembayaran", formatRupiah(booking.total)),
+        detailRow(
+            "Status Pemesanan",
+            `<span class="status ${getStatusClass(booking.status)}">${escapeHTML(booking.status)}</span>`
+        ),
+        detailRow("Metode Pembayaran", escapeHTML(booking.paymentMethod)),
+        detailRow("Status Pembayaran", escapeHTML(booking.paymentStatus)),
+        detailRow("Petugas", escapeHTML(booking.workerName)),
+        detailRow("Catatan", escapeHTML(booking.notes)),
+        waRow,
+        detailRow(
+            "Tugaskan Petugas",
+            `<select id="assignWorkerSelect">${workerOptions}</select>
+             <button class="btn-detail" id="assignWorkerBtn" type="button">Tugaskan</button>`
+        ),
+        detailRow(
+            "Ubah Status",
+            `<select id="updateStatusSelect">${statusOptions}</select>
+             <button class="btn-detail" id="updateStatusBtn" type="button">Simpan Status</button>`
+        )
 
-
-        <div class="detail-row">
-
-            <span>Layanan</span>
-
-            <span>${escapeHTML(booking.service)}</span>
-
-        </div>
-
-
-        <div class="detail-row">
-
-            <span>Tanggal Pemesanan</span>
-
-            <span>${escapeHTML(formatTanggal(booking.date))}</span>
-
-        </div>
-
-
-        <div class="detail-row">
-
-            <span>Total Pembayaran</span>
-
-            <span>${formatRupiah(booking.total)}</span>
-
-        </div>
-
-
-        <div class="detail-row">
-
-            <span>Status Pemesanan</span>
-
-            <span>
-                <span class="status ${getStatusClass(booking.status)}">
-                    ${escapeHTML(booking.status)}
-                </span>
-            </span>
-
-        </div>
-
-    `;
+    ].join("");
 
 
     document.getElementById("detailModal").classList.add("show");
+
+
+    document.getElementById("assignWorkerBtn")
+        .addEventListener("click", async function () {
+
+            const select = document.getElementById("assignWorkerSelect");
+            const workerId = Number(select.value);
+
+            if (!workerId) {
+                alert("Pilih petugas terlebih dahulu.");
+                return;
+            }
+
+            try {
+
+                const result = await apiRequest(
+                    `/api/bookings/${encodeURIComponent(booking.id)}/assign`,
+                    {
+                        method: "PATCH",
+                        body: JSON.stringify({ worker_id: workerId })
+                    }
+                );
+
+                await loadBookings();
+                showDetail(booking.id);
+
+                if (
+                    result.whatsappUrl &&
+                    confirm("Petugas berhasil ditugaskan. Buka WhatsApp sekarang?")
+                ) {
+                    window.open(result.whatsappUrl, "_blank");
+                }
+
+            } catch (error) {
+                alert(error.message);
+            }
+
+        });
+
+
+    document.getElementById("updateStatusBtn")
+        .addEventListener("click", async function () {
+
+            const select = document.getElementById("updateStatusSelect");
+
+            try {
+
+                await apiRequest(
+                    `/api/bookings/${encodeURIComponent(booking.id)}/status`,
+                    {
+                        method: "PATCH",
+                        body: JSON.stringify({ status: select.value })
+                    }
+                );
+
+                await loadBookings();
+                showDetail(booking.id);
+
+            } catch (error) {
+                alert(error.message);
+            }
+
+        });
 
 }
 
 
 // ==================================================
-// 13. EVENT TOMBOL DETAIL
+// 12. EVENT TOMBOL DETAIL
 // ==================================================
 
 document.getElementById("bookingTableBody")
@@ -514,15 +778,13 @@ document.getElementById("bookingTableBody")
 
         if (!button) return;
 
-        const id = button.dataset.bookingId;
-
-        showDetail(id);
+        showDetail(button.dataset.bookingId);
 
     });
 
 
 // ==================================================
-// 14. TUTUP MODAL
+// 13. TUTUP MODAL
 // ==================================================
 
 function closeModal() {
@@ -545,16 +807,14 @@ document.getElementById("detailModal")
     .addEventListener("click", function(event) {
 
         if (event.target === this) {
-
             closeModal();
-
         }
 
     });
 
 
 // ==================================================
-// 15. PENCARIAN DAN FILTER
+// 14. PENCARIAN DAN FILTER
 // ==================================================
 
 document.getElementById("searchInput")
@@ -570,33 +830,35 @@ document.getElementById("dateFilter")
 
 
 // ==================================================
-// 16. REFRESH DATA
+// 15. REFRESH DATA
 // ==================================================
 
-document.getElementById("refreshBtn")
-    .addEventListener("click", function() {
+const refreshButton = document.getElementById("refreshBtn");
 
-        this.disabled = true;
+refreshButton.addEventListener("click", async function() {
 
-        this.textContent = "Memuat...";
+    this.disabled = true;
 
-        renderBookings();
+    this.textContent = "Memuat...";
 
-        setTimeout(() => {
+    try {
+        await loadBookings();
+    } finally {
+        this.disabled = false;
+        this.textContent = "↻ Refresh Data";
+    }
 
-            this.disabled = false;
+});
 
-            this.textContent = "↻ Refresh Data";
+document.addEventListener("visibilitychange", function () {
 
-        }, 500);
+    if (!document.hidden) loadBookings();
 
-    });
+});
 
 
 // ==================================================
-// 17. INISIALISASI
+// 16. INISIALISASI
 // ==================================================
 
-updateStats();
-
-renderBookings();
+loadBookings();
